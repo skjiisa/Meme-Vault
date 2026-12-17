@@ -91,7 +91,7 @@ struct ContextListView: View {
                             } label: {
                                 Label("Info", systemImage: "info.circle")
                             }
-                            .tint(.blue)
+                            .tint(.accentColor)
                         }
                 }
             }
@@ -119,7 +119,7 @@ struct ContextListView: View {
                                 } label: {
                                     Label("Edit", systemImage: "pencil")
                                 }
-                                .tint(.blue)
+                                .tint(.accentColor)
                             }
                     }
                 }
