@@ -95,6 +95,11 @@ final class SortSessionViewModel {
     /// the sort grid with reduced opacity.
     private(set) var pinnedAlbumInfos: [AlbumInfo] = []
 
+    /// Destination albums (a subset of `albumInfos`) whose grid cells start
+    /// multi-select on tap rather than sorting immediately. Drives per-cell tap
+    /// routing; refreshed alongside `albumInfos` and on `setMultiSelect`.
+    private(set) var multiSelectAlbumIDs: Set<String> = []
+
     /// Photos added to each album during this app run, most recent first.
     /// Album preview grids show these at the front regardless of creation
     /// date; the next launch falls back to natural (creation-date) order.
@@ -189,6 +194,9 @@ final class SortSessionViewModel {
                 if prunedAlbums != context.albumLocalIDs { context.albumLocalIDs = prunedAlbums; changed = true }
                 let prunedPinned = context.pinnedAlbumLocalIDs.filter(liveAlbumIDs.contains)
                 if prunedPinned != context.pinnedAlbumLocalIDs { context.pinnedAlbumLocalIDs = prunedPinned; changed = true }
+                // Keep the multi-select marker a subset of the (now pruned) destinations.
+                let prunedMulti = context.multiSelectAlbumLocalIDs.filter(liveAlbumIDs.contains)
+                if prunedMulti != context.multiSelectAlbumLocalIDs { context.multiSelectAlbumLocalIDs = prunedMulti; changed = true }
             }
         }
 
@@ -273,6 +281,27 @@ final class SortSessionViewModel {
             infos = Self.frozenCountOrder(infos, contextID: context.persistentModelID)
         }
         albumInfos = infos
+        multiSelectAlbumIDs = Set(context.multiSelectAlbumLocalIDs)
+    }
+
+    /// Set whether a destination album starts multi-select on tap (vs sorting
+    /// immediately). Persists the change and refreshes the grid. No-op for albums
+    /// that aren't destinations.
+    func setMultiSelect(_ albumID: String, multiSelect: Bool) {
+        guard context.albumLocalIDs.contains(albumID) else { return }
+        var ids = context.multiSelectAlbumLocalIDs
+        let isMember = ids.contains(albumID)
+        if multiSelect, !isMember {
+            ids.append(albumID)
+        } else if !multiSelect, isMember {
+            ids.removeAll { $0 == albumID }
+        } else {
+            return
+        }
+        context.multiSelectAlbumLocalIDs = ids
+        try? modelContext.save()
+        multiSelectAlbumIDs = Set(ids)
+        Haptics.tap()
     }
 
     /// Sort by count (most to least), but freeze the result per context for
