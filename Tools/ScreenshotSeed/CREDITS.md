@@ -1,0 +1,56 @@
+# Seed photo credits
+
+All from Wikimedia Commons, CC0 / public domain.
+
+- `dog-00.jpg`: [File:Dog in Chacachacare.jpg](https://commons.wikimedia.org/wiki/File:Dog_in_Chacachacare.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `fruit-00.jpg`: [File:Blueberries-In-Pack.jpg](https://commons.wikimedia.org/wiki/File:Blueberries-In-Pack.jpg), Evan-Amos, CC0
+- `beach-01.jpg`: [File:Couple wading beside fishing boats at Juan Griego Beach, Margarita Island, Venezuela.jpg](https://commons.wikimedia.org/wiki/File:Couple_wading_beside_fishing_boats_at_Juan_Griego_Beach,_Margarita_Island,_Venezuela.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `flower-00.jpg`: [File:Common Jezebel Delias eucharis by kadavoor 3.jpg](https://commons.wikimedia.org/wiki/File:Common_Jezebel_Delias_eucharis_by_kadavoor_3.jpg), Jeevan Jose, Kerala, India, CC0
+- `lake-10.jpg`: [File:Clark Lake Park in Kent, Washington - 9.jpg](https://commons.wikimedia.org/wiki/File:Clark_Lake_Park_in_Kent,_Washington_-_9.jpg), Roc0ast3r, CC0
+- `interior-06.jpg`: [File:House interior with an old wall-mounted telephone, Île d'Orléans.jpg](https://commons.wikimedia.org/wiki/File:House_interior_with_an_old_wall-mounted_telephone,_%C3%8Ele_d%27Orl%C3%A9ans.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `dog-01.jpg`: [File:Dog at Nørre Vorupør Strand.jpg](https://commons.wikimedia.org/wiki/File:Dog_at_N%C3%B8rre_Vorup%C3%B8r_Strand.jpg), W.carter, CC0
+- `fruit-02.jpg`: [File:Fruits set.jpg](https://commons.wikimedia.org/wiki/File:Fruits_set.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `beach-03.jpg`: [File:Corcovado National Park, Costa RIca 02.jpg](https://commons.wikimedia.org/wiki/File:Corcovado_National_Park,_Costa_RIca_02.jpg), Bernard Gagnon, CC0
+- `flower-02.jpg`: [File:Tagetes2.jpg](https://commons.wikimedia.org/wiki/File:Tagetes2.jpg), The People's Internet, CC0
+- `lake-12.jpg`: [File:Clark Lake Park in Kent, Washington - 6.jpg](https://commons.wikimedia.org/wiki/File:Clark_Lake_Park_in_Kent,_Washington_-_6.jpg), Roc0ast3r, CC0
+- `interior-08.jpg`: [File:Brazil Nordest House interior.jpg](https://commons.wikimedia.org/wiki/File:Brazil_Nordest_House_interior.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `dog-03.jpg`: [File:Mutt in San Juan Bautista.jpg](https://commons.wikimedia.org/wiki/File:Mutt_in_San_Juan_Bautista.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `fruit-03.jpg`: [File:Bunch of bananas on sale.jpg](https://commons.wikimedia.org/wiki/File:Bunch_of_bananas_on_sale.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `beach-05.jpg`: [File:La plage à Kalyves (Crète) en juillet 2021 (1).jpg](https://commons.wikimedia.org/wiki/File:La_plage_%C3%A0_Kalyves_(Cr%C3%A8te)_en_juillet_2021_(1).jpg), Benoît Prieur, CC0
+- `flower-04.jpg`: [File:Bloem van een Plumbago auriculata. 10-10-2023. (d.j.b).jpg 02.jpg](https://commons.wikimedia.org/wiki/File:Bloem_van_een_Plumbago_auriculata._10-10-2023._(d.j.b).jpg_02.jpg), Dominicus Johannes Bergsma, CC0
+- `lake-15.jpg`: [File:Clark Lake Park in Kent, Washington - 5.jpg](https://commons.wikimedia.org/wiki/File:Clark_Lake_Park_in_Kent,_Washington_-_5.jpg), Roc0ast3r, CC0
+- `interior-12.jpg`: [File:Living room in apartment of Condomínio do Edifício Zaher, Le Blond, Rio de Janeiro, Brazil.jpg](https://commons.wikimedia.org/wiki/File:Living_room_in_apartment_of_Condom%C3%ADnio_do_Edif%C3%ADcio_Zaher,_Le_Blond,_Rio_de_Janeiro,_Brazil.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `cat-00.jpg`: [File:Young tabby cat keeping watch.jpg](https://commons.wikimedia.org/wiki/File:Young_tabby_cat_keeping_watch.jpg), W.carter, CC0
+- `fruit-11.jpg`: [File:Green bell peppers at a market in Maracaibo.jpg](https://commons.wikimedia.org/wiki/File:Green_bell_peppers_at_a_market_in_Maracaibo.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `beach-06.jpg`: [File:Beach in Kurskoe, Kirghizistan 02.jpg](https://commons.wikimedia.org/wiki/File:Beach_in_Kurskoe,_Kirghizistan_02.jpg), Bgag, CC0
+- `flower-07.jpg`: [File:Hoplia.jpg](https://commons.wikimedia.org/wiki/File:Hoplia.jpg), Smailtn, CC0
+- `cat-01.jpg`: [File:Hauskatze (Juni 2026).jpg](https://commons.wikimedia.org/wiki/File:Hauskatze_(Juni_2026).jpg), Romzig, CC0
+- `berries-05.jpg`: [File:Orange bell-peppers Rouffignac.jpg](https://commons.wikimedia.org/wiki/File:Orange_bell-peppers_Rouffignac.jpg), Jebulon, CC0
+- `beach-13.jpg`: [File:Rocks, Touddmine beach, Tafedna, Morocco, 2008.jpg](https://commons.wikimedia.org/wiki/File:Rocks,_Touddmine_beach,_Tafedna,_Morocco,_2008.jpg), DimiTalen, CC0
+- `flower-08.jpg`: [File:Billbergia pyramidalis flower.jpg](https://commons.wikimedia.org/wiki/File:Billbergia_pyramidalis_flower.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `cat-03.jpg`: [File:Chat dans les herbes, Lotissement Chante Pie (Beynost) août 2019.jpg](https://commons.wikimedia.org/wiki/File:Chat_dans_les_herbes,_Lotissement_Chante_Pie_(Beynost)_ao%C3%BBt_2019.jpg), Benoît Prieur, CC0
+- `avocado-00.jpg`: [File:Persea americana from Canadian supermarket.jpg](https://commons.wikimedia.org/wiki/File:Persea_americana_from_Canadian_supermarket.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `lake-01.jpg`: [File:Lake Khövsgöl, Mongolia.jpg](https://commons.wikimedia.org/wiki/File:Lake_Kh%C3%B6vsg%C3%B6l,_Mongolia.jpg), Bernard Gagnon, CC0
+- `flower-10.jpg`: [File:Okra flower 2.jpg](https://commons.wikimedia.org/wiki/File:Okra_flower_2.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `cat-05.jpg`: [File:Hauskatze (Mai 2023).jpg](https://commons.wikimedia.org/wiki/File:Hauskatze_(Mai_2023).jpg), Romzig, CC0
+- `coffee-00.jpg`: [File:Espresso Coffee 01.jpg](https://commons.wikimedia.org/wiki/File:Espresso_Coffee_01.jpg), Jubair1985, CC0
+- `lake-02.jpg`: [File:Terkhiin Tsagaan Lake 03.jpg](https://commons.wikimedia.org/wiki/File:Terkhiin_Tsagaan_Lake_03.jpg), Bernard Gagnon, CC0
+- `flower-11.jpg`: [File:Coreopsis P8022391.jpg](https://commons.wikimedia.org/wiki/File:Coreopsis_P8022391.jpg), Kaldari, CC0
+- `lake-03.jpg`: [File:Terkhiin Tsagaan Lake 04.jpg](https://commons.wikimedia.org/wiki/File:Terkhiin_Tsagaan_Lake_04.jpg), Bernard Gagnon, CC0
+- `street-02.jpg`: [File:Street lamps at the National Assembly of Quebec.jpg](https://commons.wikimedia.org/wiki/File:Street_lamps_at_the_National_Assembly_of_Quebec.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `street-06.jpg`: [File:Rue du Comte, Crupet, Assesse, 2025.jpg](https://commons.wikimedia.org/wiki/File:Rue_du_Comte,_Crupet,_Assesse,_2025.jpg), DimiTalen, CC0
+- `dog-02.jpg`: [File:Portrait of a labrador retriever.jpg](https://commons.wikimedia.org/wiki/File:Portrait_of_a_labrador_retriever.jpg), Dktue, CC0
+- `beach-04.jpg`: [File:Fishing boats, morning, Beach, Rincon de la Victoria, Andalusia, Spain.jpg](https://commons.wikimedia.org/wiki/File:Fishing_boats,_morning,_Beach,_Rincon_de_la_Victoria,_Andalusia,_Spain.jpg), Jebulon, CC0
+- `fruit-12.jpg`: [File:Javier shows part of the grape harvest in his Lysekil vineyard 1 - cropped.jpg](https://commons.wikimedia.org/wiki/File:Javier_shows_part_of_the_grape_harvest_in_his_Lysekil_vineyard_1_-_cropped.jpg), W.carter, CC0
+- `flower-03.jpg`: [File:Gazania krebsiana, Quebec city, Quebec, Canada 131.jpg](https://commons.wikimedia.org/wiki/File:Gazania_krebsiana,_Quebec_city,_Quebec,_Canada_131.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `cat-04.jpg`: [File:Hauskatze (April 2026).jpg](https://commons.wikimedia.org/wiki/File:Hauskatze_(April_2026).jpg), Romzig, CC0
+- `street-07.jpg`: [File:Colorful townhouses, Engelbrektsgatan, Västerås, 2026.jpg](https://commons.wikimedia.org/wiki/File:Colorful_townhouses,_Engelbrektsgatan,_V%C3%A4ster%C3%A5s,_2026.jpg), DimiTalen, CC0
+- `lake-09.jpg`: [File:Lake Issyk-Kul, Kyrgyzstan.jpg](https://commons.wikimedia.org/wiki/File:Lake_Issyk-Kul,_Kyrgyzstan.jpg), Bgag, CC0
+- `flower-15.jpg`: [File:Bombus impatiens on Zinnia elegans at Jardin botanique Roger-Van den Hende.jpg](https://commons.wikimedia.org/wiki/File:Bombus_impatiens_on_Zinnia_elegans_at_Jardin_botanique_Roger-Van_den_Hende.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `dog-12.jpg`: [File:French bulldog in life jacket.jpg](https://commons.wikimedia.org/wiki/File:French_bulldog_in_life_jacket.jpg), W.carter, CC0
+- `vegetables-05.jpg`: [File:Tomatoes at a market in Maracaibo.jpg](https://commons.wikimedia.org/wiki/File:Tomatoes_at_a_market_in_Maracaibo.jpg), Wilfredo Rodríguez (Wilfredor), CC0
+- `beach-12.jpg`: [File:Venice Beach, Los Angeles, CA 01.jpg](https://commons.wikimedia.org/wiki/File:Venice_Beach,_Los_Angeles,_CA_01.jpg), Blake Everett, CC0
+- `bedroom-00.jpg`: [File:Harewood House The East Bedroom.jpg](https://commons.wikimedia.org/wiki/File:Harewood_House_The_East_Bedroom.jpg), Michael D Beckwith, CC0
+- `cat-02.jpg`: [File:Chat domestique dormant sur un banc.jpg](https://commons.wikimedia.org/wiki/File:Chat_domestique_dormant_sur_un_banc.jpg), GrandCelinien, CC0
+- `flower-05.jpg`: [File:Nymphaea alba, Alhambra, Granada, Spain.jpg](https://commons.wikimedia.org/wiki/File:Nymphaea_alba,_Alhambra,_Granada,_Spain.jpg), Jebulon, CC0
+- `lake-13.jpg`: [File:Clark Lake Park in Kent, Washington - 28.jpg](https://commons.wikimedia.org/wiki/File:Clark_Lake_Park_in_Kent,_Washington_-_28.jpg), Roc0ast3r, CC0

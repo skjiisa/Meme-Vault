@@ -13,6 +13,9 @@ struct Meme_VaultApp: App {
     let modelContainer: ModelContainer
 
     init() {
+        #if DEBUG
+        ScreenshotSeeder.runIfRequested()
+        #endif
         do {
             let schema = Schema(versionedSchema: SchemaV1.self)
             let configuration = ModelConfiguration(schema: schema)
