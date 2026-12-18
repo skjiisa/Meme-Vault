@@ -100,7 +100,8 @@ final class ContextEvaluator {
     }
 
     /// True if the asset satisfies the context (is in at least one destination
-    /// album). A context with no albums is trivially satisfied.
+    /// album). A context with no albums is trivially satisfied. Multi-select
+    /// destinations count too — they live in `albumLocalIDs` like any destination.
     func isSatisfied(_ asset: PHAsset, in context: OrgContext) -> Bool {
         isSatisfied(assetID: asset.localIdentifier, in: context)
     }
