@@ -1,4 +1,4 @@
-# Screenshot seed
+# Camera Collie screenshot seed
 
 The seed contains 52 [CC0 photos from Wikimedia Commons](CREDITS.md). Six albums hold 37 photos across Flowers, Food, Hikes, Home Ideas, Pets and Travel. The other 15 appear in **Unsorted**. Keep food vegan and exclude religious imagery when changing the set.
 
@@ -32,7 +32,7 @@ These are example resolutions. For landscape, reverse width and height.
    Tools/ScreenshotSeed/seed_sim.sh "$dd_dir/Build/Products/Debug-iphonesimulator/Meme Vault.app" "${UDID:?Set UDID first}"
    ```
 
-3. Check for `ScreenshotSeeder: done` on each target. Investigate any warning, failure or missing completion before continuing. The seeder exits after import. Open Meme Vault normally and verify 15 unfiled items and six albums. The script grants Photos access and skips onboarding and the first tip.
+3. Check for `ScreenshotSeeder: done` on each target. Investigate any warning, failure or missing completion before continuing. The seeder exits after import. Open Camera Collie normally and verify 15 unfiled items and six albums. The script grants Photos access and skips onboarding and the first tip.
 
 ## Shot list
 
