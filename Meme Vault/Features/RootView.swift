@@ -12,6 +12,19 @@ import SwiftData
 import Photos
 
 struct RootView: View {
+    @State private var queryRevision = 0
+
+    var body: some View {
+        // Recreate a failed @Query on retry, keeping the open store.
+        RootContent(retryQuery: { queryRevision += 1 })
+            .id(queryRevision)
+    }
+}
+
+private struct RootContent: View {
+    let retryQuery: () -> Void
+    @State private var setupFailed = false
+
     @Environment(\.modelContext) private var modelContext
     @Environment(PhotoLibrary.self) private var library
     @Environment(\.scenePhase) private var scenePhase
@@ -24,6 +37,7 @@ struct RootView: View {
     @State private var showingDebugConfirm = false
     @State private var debugMessage: String?
     @State private var sessionResetTick = 0
+    @State private var needsQueueRefresh = false
     @State private var selectedContext: OrgContext?
     @State private var pendingContext: OrgContext?
 
@@ -93,6 +107,10 @@ struct RootView: View {
                     .toolbar(.hidden, for: .navigationBar)
                 } else if !library.isAuthorized {
                     AuthorizationGateView()
+                } else if _contexts.fetchError != nil {
+                    StorageRecoveryView(title: "Can’t Load Contexts", retry: retryQuery)
+                } else if setupFailed {
+                    StorageRecoveryView(title: "Can’t Set Up Unsorted", retry: ensureDefaultContext)
                 } else if let ctx = displayedContext {
                     SortSessionView(
                         context: ctx,
@@ -110,11 +128,13 @@ struct RootView: View {
                 }
             }
             .toolbar {
-                ToolbarBadges(
-                    context: displayedContext,
-                    onShowContextList: { showingContextList = true },
-                    onSelectMode: { photoMode = $0 }
-                )
+                if !setupFailed && _contexts.fetchError == nil {
+                    ToolbarBadges(
+                        context: displayedContext,
+                        onShowContextList: { showingContextList = true },
+                        onSelectMode: { photoMode = $0 }
+                    )
+                }
                 // Debug tools now live in the sort screen's UIKit "More" (…) menu.
             }
             .sheet(isPresented: $showingContextList, onDismiss: {
@@ -122,14 +142,15 @@ struct RootView: View {
                     selectedContext = pending
                     pendingContext = nil
                 }
+                refreshQueueIfNeeded()
             }) {
                 ContextListView(onSelect: { context in
                     pendingContext = context
                     showingContextList = false
-                })
+                }, onEditSaved: markQueueChanged)
             }
-            .sheet(item: $photoMode) { mode in
-                PhotoCollectionView(mode: mode)
+            .sheet(item: $photoMode, onDismiss: refreshQueueIfNeeded) { mode in
+                PhotoCollectionView(mode: mode, onRestore: markQueueChanged)
             }
             .alert("Debug: Clear Album Membership", isPresented: $showingDebugConfirm) {
                 #if DEBUG
@@ -175,21 +196,30 @@ struct RootView: View {
         }
     }
 
+    // Sheets can leave the sort view mounted with its old queue. Refresh once
+    // on dismissal, only for committed changes affecting the active context.
+    private func markQueueChanged(_ id: UUID) {
+        if id == displayedContext?.uuid { needsQueueRefresh = true }
+    }
+
+    private func refreshQueueIfNeeded() {
+        guard needsQueueRefresh else { return }
+        sessionResetTick += 1
+        needsQueueRefresh = false
+    }
+
     // MARK: - Default context auto-creation
 
     private func ensureDefaultContext() {
-        guard library.isAuthorized else { return }
-        if !contexts.contains(where: { $0.isDefault }) {
-            let ctx = OrgContext(name: "Unsorted", sourceKind: .allPhotos, isDefault: true)
-            let allAlbums = AlbumService.listUserAlbums()
-            ctx.albumLocalIDs = allAlbums.map(\.id)
-            modelContext.insert(ctx)
-            try? modelContext.save()
-            startupContextUUID = ctx.uuid.uuidString
-        } else if startupContextUUID.isEmpty {
-            if let defaultCtx = contexts.first(where: { $0.isDefault }) {
-                startupContextUUID = defaultCtx.uuid.uuidString
+        guard library.isAuthorized, _contexts.fetchError == nil else { return }
+        do {
+            let id = try modelContext.ensureDefaultContext {
+                AlbumService.listUserAlbumIDs()
             }
+            if startupContextUUID.isEmpty { startupContextUUID = id.uuidString }
+            setupFailed = false
+        } catch {
+            setupFailed = true
         }
     }
 
@@ -200,13 +230,14 @@ struct RootView: View {
         do {
             try await AlbumService.debugRemoveAllAssetsFromAllAlbums()
             // Also clear all skips across all contexts
-            for context in contexts {
-                for skip in context.skips {
-                    modelContext.delete(skip)
+            sessionResetTick += 1
+            try modelContext.saveChanges {
+                for context in contexts {
+                    for skip in context.skips {
+                        modelContext.delete(skip)
+                    }
                 }
             }
-            try? modelContext.save()
-            sessionResetTick += 1
             debugMessage = "Album memberships & skips cleared"
         } catch {
             debugMessage = "Failed: \(error.localizedDescription)"

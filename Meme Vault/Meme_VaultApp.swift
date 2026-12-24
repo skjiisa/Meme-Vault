@@ -10,31 +10,42 @@ import SwiftData
 
 @main
 struct Meme_VaultApp: App {
-    let modelContainer: ModelContainer
+    @State private var modelContainer: ModelContainer?
 
     init() {
         #if DEBUG
         ScreenshotSeeder.runIfRequested()
         #endif
-        do {
-            let schema = Schema(versionedSchema: SchemaV1.self)
-            let configuration = ModelConfiguration(schema: schema)
-            modelContainer = try ModelContainer(
-                for: schema,
-                migrationPlan: MemeVaultMigrationPlan.self,
-                configurations: configuration
-            )
-        } catch {
-            // An unopenable store is unrecoverable; surface it loudly in dev.
-            fatalError("Failed to create ModelContainer: \(error)")
-        }
+        _modelContainer = State(initialValue: LocalStore.open())
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(PhotoLibrary.shared)
+            if let modelContainer {
+                RootView()
+                    .environment(PhotoLibrary.shared)
+                    .modelContainer(modelContainer)
+            } else {
+                StorageRecoveryView(title: "Can’t Open Meme Vault") {
+                    modelContainer = LocalStore.open()
+                }
+            }
         }
-        .modelContainer(modelContainer)
+    }
+}
+
+struct StorageRecoveryView: View {
+    let title: String
+    let retry: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "externaldrive.badge.exclamationmark")
+        } description: {
+            Text("Meme Vault couldn’t access its saved data. Check that your device has free storage, then try again. Keep the app installed to preserve your data.")
+        } actions: {
+            Button("Try Again", action: retry)
+                .buttonStyle(.borderedProminent)
+        }
     }
 }

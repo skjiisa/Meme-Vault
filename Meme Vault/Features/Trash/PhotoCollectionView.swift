@@ -42,6 +42,7 @@ struct PhotoCollectionView: View {
     }
 
     let mode: Mode
+    let onRestore: (UUID) -> Void
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
@@ -60,11 +61,14 @@ struct PhotoCollectionView: View {
     @State private var showRemoveAlert = false
     @State private var removeAssetID: String?
     @State private var isDeleting = false
+    @State private var cleanupIDs: Set<PersistentIdentifier> = []
+    @State private var saveFailed = false
     @State private var showError = false
     @State private var errorMessage: String?
 
-    init(mode: Mode) {
+    init(mode: Mode, onRestore: @escaping (UUID) -> Void = { _ in }) {
         self.mode = mode
+        self.onRestore = onRestore
         if case .skipped(let context) = mode {
             let contextID = context.persistentModelID
             _skips = Query(
@@ -82,6 +86,14 @@ struct PhotoCollectionView: View {
         case .trash: pendingDeletes.map(\.assetLocalID)
         case .skipped: skips.map(\.assetLocalID)
         case .album: albumAssetIDs
+        }
+    }
+
+    private var fetchFailed: Bool {
+        switch mode {
+        case .trash: _pendingDeletes.fetchError != nil
+        case .skipped: _skips.fetchError != nil
+        case .album: false
         }
     }
 
@@ -132,7 +144,10 @@ struct PhotoCollectionView: View {
     @ViewBuilder
     private var content: some View {
         Group {
-            if assetIDs.isEmpty {
+            if fetchFailed {
+                ContentUnavailableView("Can’t Load Photos", systemImage: "exclamationmark.triangle",
+                                       description: Text("Check device storage and reopen this list to try again."))
+            } else if assetIDs.isEmpty {
                 ContentUnavailableView(
                     emptyTitle,
                     systemImage: emptyIcon,
@@ -140,23 +155,46 @@ struct PhotoCollectionView: View {
                 )
             } else {
                 grid
+                    .disabled(isDeleting || saveFailed || !cleanupIDs.isEmpty)
             }
         }
+        .safeAreaInset(edge: .top) {
+            // A restore can fail while its confirmation alert is dismissing.
+            // Keep the storage error visible without presenting a second alert.
+            if saveFailed || !cleanupIDs.isEmpty {
+                VStack(spacing: 8) {
+                    if saveFailed {
+                        Text("Meme Vault couldn’t save this change. Check device storage and try again.")
+                        Button("Dismiss") { saveFailed = false }
+                    } else {
+                        Text("The deletion succeeded in Photos, but Meme Vault couldn’t update Trash. Check device storage and retry to update just the list.")
+                        Button("Retry Updating Trash") { finishCleanup(cleanupIDs) }
+                    }
+                }
+                .font(.callout)
+                .buttonStyle(.bordered)
+                .padding()
+                .frame(maxWidth: .infinity)
+                .background(.regularMaterial)
+            }
+        }
+        .interactiveDismissDisabled(isDeleting)
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Done", action: dismiss.callAsFunction)
+                    .disabled(isDeleting)
             }
-            if mode.isTrash, !pendingDeletes.isEmpty {
+            if mode.isTrash, !fetchFailed, !pendingDeletes.isEmpty, cleanupIDs.isEmpty {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(role: .destructive) {
-                        Task { await emptyTrash() }
+                        Task { await permanentlyDelete(pendingDeletes) }
                     } label: {
                         if isDeleting { ProgressView() }
                         else { Text("Empty Trash") }
                     }
-                    .disabled(isDeleting)
+                    .disabled(isDeleting || saveFailed)
                 }
             }
         }
@@ -188,7 +226,7 @@ struct PhotoCollectionView: View {
         } message: {
             Text("This photo will be removed from \"\(navigationTitle)\". It won't be deleted from your library.")
         }
-        .alert(mode.isAlbum ? "Error" : "Couldn't delete", isPresented: $showError) { } message: {
+        .alert("Couldn’t Complete Action", isPresented: $showError) { } message: {
             Text(errorMessage ?? "")
         }
     }
@@ -240,90 +278,92 @@ struct PhotoCollectionView: View {
     // MARK: - Actions
 
     private func restore(assetID: String) {
-        switch mode {
-        case .trash:
-            if let pd = pendingDeletes.first(where: { $0.assetLocalID == assetID }) {
-                modelContext.delete(pd)
+        do {
+            switch mode {
+            case .trash:
+                if let entry = pendingDeletes.first(where: { $0.assetLocalID == assetID }) {
+                    let contextID = entry.context?.uuid
+                    try modelContext.saveChanges { modelContext.delete(entry) }
+                    if let contextID { onRestore(contextID) }
+                }
+            case .skipped(let context):
+                if let skip = skips.first(where: { $0.assetLocalID == assetID }) {
+                    try modelContext.saveChanges { modelContext.delete(skip) }
+                    onRestore(context.uuid)
+                }
+            case .album:
+                break
             }
-        case .skipped:
-            if let skip = skips.first(where: { $0.assetLocalID == assetID }) {
-                modelContext.delete(skip)
-            }
-        case .album:
-            break
+        } catch {
+            saveFailed = true
         }
-        try? modelContext.save()
     }
 
     private func deleteItem(assetID: String) {
         switch mode {
         case .trash:
-            if let pd = pendingDeletes.first(where: { $0.assetLocalID == assetID }) {
-                Task { await permanentlyDelete(pd) }
-            }
-        case .skipped(let context):
-            if let skip = skips.first(where: { $0.assetLocalID == assetID }) {
-                let pd = PendingDelete(assetLocalID: skip.assetLocalID)
-                pd.context = context
-                modelContext.insert(pd)
-                modelContext.delete(skip)
+            let entries = pendingDeletes.filter { $0.assetLocalID == assetID }
+            Task { await permanentlyDelete(entries) }
+        case .skipped:
+            guard let skip = skips.first(where: { $0.assetLocalID == assetID }) else { return }
+            do {
+                try modelContext.moveToTrash(skip)
+            } catch {
+                saveFailed = true
             }
         case .album:
             break
         }
     }
 
-    private func permanentlyDelete(_ pd: PendingDelete) async {
-        let assets = AlbumService.assets(for: [pd.assetLocalID])
-        guard !assets.isEmpty else {
-            modelContext.delete(pd)
-            return
-        }
-        do {
-            try await AlbumService.deleteAssets(assets)
-            modelContext.delete(pd)
-            try? modelContext.save()
-        } catch {
-            let nsErr = error as NSError
-            if nsErr.code == 3072 { return }
-            errorMessage = error.localizedDescription
-            showError = true
-        }
-    }
-
-    private func emptyTrash() async {
+    private func permanentlyDelete(_ entries: [PendingDelete]) async {
+        guard !isDeleting, cleanupIDs.isEmpty, !entries.isEmpty else { return }
         isDeleting = true
         defer { isDeleting = false }
 
-        let ids = pendingDeletes.map(\.assetLocalID)
-        let assets = AlbumService.assets(for: ids)
-        guard !assets.isEmpty else {
-            withAnimation {
-                for pd in pendingDeletes { modelContext.delete(pd) }
+        // Save any outstanding work before requesting irreversible changes.
+        do {
+            if modelContext.hasChanges { try modelContext.save() }
+        } catch {
+            saveFailed = true
+            return
+        }
+        let ids = Set(entries.map(\.persistentModelID))
+        let assets = AlbumService.assets(for: entries.map(\.assetLocalID))
+        // A change in access can make existing assets look missing.
+        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else {
+            errorMessage = "Allow full photo access in Settings, then try again."
+            showError = true
+            return
+        }
+        if assets.isEmpty {
+            do {
+                try modelContext.clearTrashEntries(ids)
+            } catch {
+                saveFailed = true
             }
-            try? modelContext.save()
             return
         }
 
         do {
             try await AlbumService.deleteAssets(assets)
-            withAnimation {
-                let deletedIDs = Set(assets.map(\.localIdentifier))
-                for pd in pendingDeletes where deletedIDs.contains(pd.assetLocalID) {
-                    modelContext.delete(pd)
-                }
-                let liveIDs = Set(assets.map(\.localIdentifier))
-                for pd in pendingDeletes where !liveIDs.contains(pd.assetLocalID) {
-                    modelContext.delete(pd)
-                }
-            }
-            try? modelContext.save()
-            Haptics.success()
         } catch {
-            let nsErr = error as NSError
-            if nsErr.code == 3072 { return }
+            if (error as NSError).code == 3072 { return }
             errorMessage = error.localizedDescription
             showError = true
+            return
+        }
+        finishCleanup(ids)
+    }
+
+    private func finishCleanup(_ ids: Set<PersistentIdentifier>) {
+        do {
+            try modelContext.clearTrashEntries(ids)
+            cleanupIDs = []
+            Haptics.success()
+        } catch {
+            // The Photos change is final. Retrying must only touch SwiftData.
+            cleanupIDs = ids
         }
     }
 
