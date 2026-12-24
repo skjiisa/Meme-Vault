@@ -8,18 +8,51 @@
 
 /* Begin PBXFileReference section */
 		B9399E322FA94B53001D834E /* Meme Vault.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Meme Vault.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		C165EEADAC70412AAFF45FBB /* Meme Vault Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Meme Vault Tests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		FB32DD75A26D4F98BB22F03F /* Exceptions for "Meme Vault" folder in "Meme Vault Tests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Common/Haptics.swift,
+				Common/Logging.swift,
+				Features/Sort/SortSessionViewModel.swift,
+				Models/Models.swift,
+				Photos/AlbumService.swift,
+				Photos/AssetSource.swift,
+				Photos/ContextEvaluator.swift,
+				Photos/PhotoLibrary.swift,
+			);
+			target = E9086EC5E41D4F33930C100D /* Meme Vault Tests */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		B9399E342FA94B53001D834E /* Meme Vault */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				FB32DD75A26D4F98BB22F03F /* Exceptions for "Meme Vault" folder in "Meme Vault Tests" target */,
+			);
 			path = "Meme Vault";
+			sourceTree = "<group>";
+		};
+		F26DA1BB91DB4A63BBB3720E /* Meme Vault Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Meme Vault Tests";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		B9399E2F2FA94B53001D834E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0C202331589E42AEB0015214 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,6 +66,7 @@
 			isa = PBXGroup;
 			children = (
 				B9399E342FA94B53001D834E /* Meme Vault */,
+				F26DA1BB91DB4A63BBB3720E /* Meme Vault Tests */,
 				B9399E332FA94B53001D834E /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +75,7 @@
 			isa = PBXGroup;
 			children = (
 				B9399E322FA94B53001D834E /* Meme Vault.app */,
+				C165EEADAC70412AAFF45FBB /* Meme Vault Tests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -70,6 +105,28 @@
 			productReference = B9399E322FA94B53001D834E /* Meme Vault.app */;
 			productType = "com.apple.product-type.application";
 		};
+		E9086EC5E41D4F33930C100D /* Meme Vault Tests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C43A431928FB4C4BBE125CFD /* Build configuration list for PBXNativeTarget "Meme Vault Tests" */;
+			buildPhases = (
+				7D632FE96046453196F0285D /* Sources */,
+				0C202331589E42AEB0015214 /* Frameworks */,
+				BF50B2780FF84C0DA385DD16 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				F26DA1BB91DB4A63BBB3720E /* Meme Vault Tests */,
+			);
+			name = "Meme Vault Tests";
+			packageProductDependencies = (
+			);
+			productName = "Meme Vault Tests";
+			productReference = C165EEADAC70412AAFF45FBB /* Meme Vault Tests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -82,6 +139,9 @@
 				TargetAttributes = {
 					B9399E312FA94B53001D834E = {
 						CreatedOnToolsVersion = 26.2;
+					};
+					E9086EC5E41D4F33930C100D = {
+						CreatedOnToolsVersion = 27.2;
 					};
 				};
 			};
@@ -100,6 +160,7 @@
 			projectRoot = "";
 			targets = (
 				B9399E312FA94B53001D834E /* Meme Vault */,
+				E9086EC5E41D4F33930C100D /* Meme Vault Tests */,
 			);
 		};
 /* End PBXProject section */
@@ -112,10 +173,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BF50B2780FF84C0DA385DD16 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		B9399E2E2FA94B53001D834E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7D632FE96046453196F0285D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -257,9 +332,11 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = A4525544Q4;
 				ENABLE_PREVIEWS = YES;
+				EXECUTABLE_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Meme Vault saves changes back to your photo library when you organize your photos.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Meme Vault needs access to your photos so you can sort them into your albums.";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PRODUCT_NAME)";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Camera Collie saves changes back to your photo library when you organize your photos.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Camera Collie needs access to your photos so you can sort them into your albums.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -271,7 +348,8 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "app.lyons.Meme-Vault";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = "$(TARGET_NAME:c99extidentifier)";
+				PRODUCT_NAME = "Camera Collie";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -279,6 +357,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				WRAPPER_NAME = "$(TARGET_NAME).$(WRAPPER_EXTENSION)";
 			};
 			name = Debug;
 		};
@@ -291,9 +370,11 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = A4525544Q4;
 				ENABLE_PREVIEWS = YES;
+				EXECUTABLE_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Meme Vault saves changes back to your photo library when you organize your photos.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Meme Vault needs access to your photos so you can sort them into your albums.";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(PRODUCT_NAME)";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Camera Collie saves changes back to your photo library when you organize your photos.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Camera Collie needs access to your photos so you can sort them into your albums.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -305,11 +386,43 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "app.lyons.Meme-Vault";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = "$(TARGET_NAME:c99extidentifier)";
+				PRODUCT_NAME = "Camera Collie";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				WRAPPER_NAME = "$(TARGET_NAME).$(WRAPPER_EXTENSION)";
+			};
+			name = Release;
+		};
+		C87B2135A406499B92303427 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "app.lyons.Meme-Vault-Tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		08B3A687906C4A5C8EE4AB69 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "app.lyons.Meme-Vault-Tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -333,6 +446,15 @@
 			buildConfigurations = (
 				B9399E3E2FA94B55001D834E /* Debug */,
 				B9399E3F2FA94B55001D834E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C43A431928FB4C4BBE125CFD /* Build configuration list for PBXNativeTarget "Meme Vault Tests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C87B2135A406499B92303427 /* Debug */,
+				08B3A687906C4A5C8EE4AB69 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

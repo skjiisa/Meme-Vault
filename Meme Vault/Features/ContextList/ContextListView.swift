@@ -13,6 +13,7 @@ import Photos
 
 struct ContextListView: View {
     var onSelect: (OrgContext) -> Void = { _ in }
+    var onEditSaved: (UUID) -> Void = { _ in }
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -21,6 +22,7 @@ struct ContextListView: View {
     @Query(sort: \OrgContext.createdAt, order: .reverse)
     private var contexts: [OrgContext]
 
+    @State private var deleteFailed = false
     @State private var showingNewContext = false
     @State private var editingContext: OrgContext?
 
@@ -39,7 +41,10 @@ struct ContextListView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if contexts.isEmpty {
+                if _contexts.fetchError != nil {
+                    ContentUnavailableView("Can’t Load Contexts", systemImage: "exclamationmark.triangle",
+                                           description: Text("Check device storage and reopen Contexts to try again."))
+                } else if contexts.isEmpty {
                     ContentUnavailableView {
                         Label("No Contexts", systemImage: "square.stack.3d.up")
                     } description: {
@@ -62,14 +67,31 @@ struct ContextListView: View {
                         Image(systemName: "plus")
                     }
                     .accessibilityLabel("New Context")
+                    .disabled(_contexts.fetchError != nil)
                 }
+            }
+            .alert("Couldn’t Delete Context", isPresented: $deleteFailed) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("Check that your device has free storage, then try again.")
             }
             .sheet(isPresented: $showingNewContext) {
                 ContextEditorView(mode: .create)
             }
             .sheet(item: $editingContext) { ctx in
-                ContextEditorView(mode: .edit(ctx))
+                ContextEditorView(mode: .edit(ctx), onEditSaved: onEditSaved)
             }
+        }
+    }
+
+    private func deleteContext(_ context: OrgContext) {
+        let wasStartup = context.uuid.uuidString == startupContextUUID
+        let fallback = defaultContext?.uuid.uuidString ?? ""
+        do {
+            try modelContext.saveChanges { modelContext.delete(context) }
+            if wasStartup { startupContextUUID = fallback }
+        } catch {
+            deleteFailed = true
         }
     }
 
@@ -107,10 +129,7 @@ struct ContextListView: View {
                             }
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
-                                    if ctx.uuid.uuidString == startupContextUUID {
-                                        startupContextUUID = defaultContext?.uuid.uuidString ?? ""
-                                    }
-                                    modelContext.delete(ctx)
+                                    deleteContext(ctx)
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
