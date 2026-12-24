@@ -136,11 +136,28 @@ final class SortSessionViewModel {
 
     let context: OrgContext
     private let modelContext: ModelContext
-    private let evaluator = ContextEvaluator()
+    private let evaluator: ContextEvaluator
+    private let resolveCurrentAsset: (String) -> PHAsset?
 
-    init(context: OrgContext, modelContext: ModelContext) {
+    convenience init(context: OrgContext, modelContext: ModelContext) {
+        self.init(
+            context: context,
+            modelContext: modelContext,
+            evaluator: ContextEvaluator(),
+            resolveCurrentAsset: AlbumService.asset(for:)
+        )
+    }
+
+    init(
+        context: OrgContext,
+        modelContext: ModelContext,
+        evaluator: ContextEvaluator,
+        resolveCurrentAsset: @escaping (String) -> PHAsset?
+    ) {
         self.context = context
         self.modelContext = modelContext
+        self.evaluator = evaluator
+        self.resolveCurrentAsset = resolveCurrentAsset
         self.recentAddsByAlbum = Self.sessionRecentAdds
     }
 
@@ -218,6 +235,20 @@ final class SortSessionViewModel {
             AssetSource.queue(sourceKind: sourceKind, sourceAlbumLocalID: sourceAlbumLocalID)
         }.value
 
+        await updateQueue(from: pool)
+
+        // Refresh cached album metadata (counts, titles) — done here rather
+        // than on every body recomputation so per-tap renders stay cheap.
+        refreshAlbumInfos()
+        refreshPinnedAlbumInfos()
+        refreshExtraAlbumInfos()
+
+        self.isLoading = false
+        refreshCurrent()
+    }
+
+    /// Apply the same filtering and position rules on initial load and reappearance.
+    func updateQueue(from pool: AssetQueue) async {
         totalAssetsInPool = pool.count
 
         // Warm the membership cache off the main actor before the satisfaction
@@ -249,15 +280,6 @@ final class SortSessionViewModel {
         } else {
             self.index = 0
         }
-
-        // Refresh cached album metadata (counts, titles) — done here rather
-        // than on every body recomputation so per-tap renders stay cheap.
-        refreshAlbumInfos()
-        refreshPinnedAlbumInfos()
-        refreshExtraAlbumInfos()
-
-        self.isLoading = false
-        refreshCurrent()
     }
 
     /// Rebuilds the cached `albumInfos` from PhotoKit. Heavy — does one fetch
@@ -279,7 +301,7 @@ final class SortSessionViewModel {
     /// the app run: re-sorting mid-session would shuffle albums under the
     /// user's fingers while they sort. Albums that join the context later are
     /// slotted in by count and then frozen too.
-    private static func frozenCountOrder(_ infos: [AlbumInfo], contextID: PersistentIdentifier) -> [AlbumInfo] {
+    static func frozenCountOrder(_ infos: [AlbumInfo], contextID: PersistentIdentifier) -> [AlbumInfo] {
         guard let order = frozenAlbumOrder[contextID] else {
             let sorted = infos.sorted { $0.assetCount > $1.assetCount }
             frozenAlbumOrder[contextID] = sorted.map(\.id)
@@ -334,7 +356,7 @@ final class SortSessionViewModel {
             return
         }
         let id = queue[index]
-        let newAsset = AlbumService.asset(for: id)
+        let newAsset = resolveCurrentAsset(id)
         if newAsset?.localIdentifier != currentAsset?.localIdentifier {
             extraAlbumIDs = []
             extraAlbumInfos = []
@@ -1242,34 +1264,7 @@ final class SortSessionViewModel {
             AssetSource.queue(sourceKind: sourceKind, sourceAlbumLocalID: sourceAlbumLocalID)
         }.value
 
-        totalAssetsInPool = pool.count
-
-        await evaluator.prewarm(albumIDs: context.albumLocalIDs + context.pinnedAlbumLocalIDs)
-
-        let skipIDs = Set(context.skips.map(\.assetLocalID))
-        let deleteIDs = Set(context.pendingDeletes.map(\.assetLocalID))
-
-        var remaining: [String] = []
-        remaining.reserveCapacity(pool.count)
-        let allLocalIDs = pool.assetLocalIDs
-        poolRank = Dictionary(allLocalIDs.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-
-        let activeID = currentAssetID
-        for id in allLocalIDs {
-            if skipIDs.contains(id) || deleteIDs.contains(id) { continue }
-            if !evaluator.isSatisfied(assetID: id, in: context) {
-                remaining.append(id)
-            } else if isMultiSelectActive && id == activeID {
-                remaining.append(id)
-            }
-        }
-
-        self.queue = remaining
-        if let activeID, let newIndex = remaining.firstIndex(of: activeID) {
-            self.index = newIndex
-        } else {
-            self.index = 0
-        }
+        await updateQueue(from: pool)
 
         refreshAlbumInfos()
         refreshExtraAlbumInfos()
