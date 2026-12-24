@@ -1,24 +1,15 @@
-# Camera Collie screenshot seed
+# Camera Collie simulator photo seed
 
-The seed contains 52 [CC0 photos from Wikimedia Commons](CREDITS.md). Six albums hold 37 photos across Flowers, Food, Hikes, Home Ideas, Pets and Travel. The other 15 appear in **Unsorted**. Keep food vegan and exclude religious imagery when changing the set.
+Use this sample library to try sorting in a Debug build of Camera Collie.
 
-## Capture targets
+> [!WARNING]
+> **The script erases the entire photo library on each target simulator.** Use only a fresh, disposable simulator. Verify its identifier (UDID) in Xcode’s Devices and Simulators window before running the script.
 
-Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) allow 1–10 PNG or JPEG images per device size. The December 2026 overview requires a medium Dynamic Island iPhone and, for this app, a 13-inch iPad. The table also requires a large Face ID set if no large Dynamic Island set is supplied. Plan for all three rows below and recheck the slots before submission.
+## Setup
 
-| Simulator example | Display | Portrait pixels |
-| --- | --- | --- |
-| iPhone 17 Pro | Dynamic Island, medium | 1206 × 2622 |
-| iPhone 17 Pro Max | Dynamic Island, large | 1320 × 2868 |
-| iPad Pro 13-inch (M5) | 13-inch iPad | 2064 × 2752 |
+You’ll need Xcode, an iOS simulator and Python 3. Run both steps from the repository root in the same shell. Camera Collie uses the `Meme Vault` project and scheme and builds as `Meme Vault.app`.
 
-These are example resolutions. For landscape, reverse width and height.
-
-## Prepare a disposable simulator
-
-**The script erases each target's photo library.** Use fresh, disposable simulators only. Verify each UDID in Xcode's Devices and Simulators window. Run from the repository root in the same shell.
-
-1. Build the Debug app for the simulator.
+1. Build the Debug app.
 
    ```sh
    dd_dir="$(mktemp -d)" &&
@@ -26,28 +17,20 @@ These are example resolutions. For landscape, reverse width and height.
      -destination "generic/platform=iOS Simulator" -derivedDataPath "$dd_dir" build
    ```
 
-2. Set `UDID` to the verified simulator identifier. The script accepts additional UDIDs as separate arguments and downloads missing files into the ignored `photos/` directory.
+2. After the build succeeds, paste the verified UDID between the empty quotes below.
 
    ```sh
-   Tools/ScreenshotSeed/seed_sim.sh "$dd_dir/Build/Products/Debug-iphonesimulator/Meme Vault.app" "${UDID:?Set UDID first}"
+   udid=''
+   app="$dd_dir/Build/Products/Debug-iphonesimulator/Meme Vault.app"
+   test -d "$app" && Tools/ScreenshotSeed/seed_sim.sh "$app" "${udid:?Set the disposable simulator UDID first}"
    ```
 
-3. Check for `ScreenshotSeeder: done` on each target. Investigate any warning, failure or missing completion before continuing. The seeder exits after import. Open Camera Collie normally and verify 15 unfiled items and six albums. The script grants Photos access and skips onboarding and the first tip.
+The script downloads missing photos to the ignored `photos/` folder, resets the simulator’s photo library, installs the app and grants Photos access. The seeder imports the photos and exits. The script skips onboarding and the first sorting tip and attempts to set the status bar to 9:41.
 
-## Shot list
+## Verify the import
 
-Show the [app in action](https://developer.apple.com/app-store/review/guidelines/#accurate-metadata). Capture each phone size in portrait and iPad full screen in landscape. Let thumbnails and animations settle. Keep Debug menus, prompts and personal content out of frame.
+Check for `ScreenshotSeeder: done` in the output. Investigate any warning, failure or missing completion message even if the script exits successfully.
 
-| Order | Both iPhones | iPad |
-| --- | --- | --- |
-| 1. Sort | In **Unsorted**, show the Labrador with the thumbnail strip and Pets visible. | In **Unsorted**, show Lake Issyk-Kul with Hikes and Travel visible. Adjust album columns to fit. |
-| 2. Batch | Tap **Bulk select** and select the two dogs and two cats. Show “4 selected”. | Tap **Bulk select** and select the two beaches and two lakes. Keep the selection count and destinations visible. |
-| 3. Result | Tap Pets to file the batch. Long-press Pets → **View Contents** to show the updated album (11 photos). | File the four in Travel, then long-press Travel → **View Contents** to show the 14-photo grid. |
+Open Camera Collie normally. Expect **15 items in Unsorted** and **37 photos across six albums** (Flowers, Food, Hikes, Home Ideas, Pets and Travel), for 52 photos total.
 
-Check the exported pixel dimensions against the table. Review the images at thumbnail size for legible controls.
-
-## Files
-
-- `seed.json` lists the file, album (`null` for unsorted), date and URLs for each photo. The Debug-only `ScreenshotSeeder` reads it on the simulator.
-- `download.py` fetches missing photos.
-- [CREDITS.md](CREDITS.md) lists sources and licenses.
+[seed.json](seed.json) lists each photo’s file, date, album (`null` for unsorted) and source URLs. See [credits](CREDITS.md) for sources and licenses. Keep additions CC0, with vegan food only and no religious imagery.

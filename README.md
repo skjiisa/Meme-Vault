@@ -5,3 +5,5 @@
 <h1 align="center">Camera Collie</h1>
 
 <p align="center">Sort photos into albums on iPhone and iPad. Swipe through unsorted photos and tap an album to file each one.</p>
+
+<p align="center"><a href="SUPPORT.md">Support</a> · <a href="PRIVACY.md">Privacy</a></p>
