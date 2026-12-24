@@ -55,7 +55,7 @@ final class SortSessionViewModel {
     /// Shown when the user tries to save with only extra (non-context) albums selected.
     var showExtraOnlyAlert: Bool = false
 
-    /// Last user-facing PhotoKit write failure. `writeErrorToken` increments on each
+    /// Last user-facing write failure. `writeErrorToken` increments on each
     /// report so the UI can detect a fresh failure even when the message repeats.
     private(set) var writeErrorMessage: String?
     private(set) var writeErrorToken: Int = 0
@@ -72,7 +72,7 @@ final class SortSessionViewModel {
     /// message; the string overload sets one verbatim.
     private func reportWriteFailure(count: Int, noun: String) {
         guard count > 0 else { return }
-        reportWriteFailure("Couldn't update \(count) \(noun)\(count == 1 ? "" : "s"). Check your connection and try again.")
+        reportWriteFailure("Couldn't update \(count) \(noun)\(count == 1 ? "" : "s"). Please try again.")
     }
 
     private func reportWriteFailure(_ message: String) {
@@ -109,18 +109,35 @@ final class SortSessionViewModel {
     /// counts from scratch.
     private static var frozenAlbumOrder: [PersistentIdentifier: [String]] = [:]
 
-    enum SortAction {
-        case sorted(localID: String, albumID: String)
-        case sortedMulti(localID: String, adds: [String], removes: [String])
-        case skipped(localID: String)
-        case queuedDelete(localID: String)
-        /// addedByAlbum: albumID -> [photoIDs added], removedByAlbum: albumID -> [photoIDs removed]
-        case bulkSorted(addedByAlbum: [String: [String]], removedByAlbum: [String: [String]], removedFromQueue: [String])
-        case bulkSkipped(localIDs: [String])
-        case bulkDeleted(localIDs: [String])
+    /// One direction per album. Keep the original direction on failed undo
+    /// so a retry can replay just the remaining inverse operations.
+    struct AlbumEdit {
+        let albumID: String
+        let adding: Bool
+        let photoIDs: [String]
     }
 
-    var canUndo: Bool { !undoStack.isEmpty }
+    enum SortAction {
+        case sorted(localID: String, albumID: String)
+        case albumEdits([AlbumEdit], restoreIDs: Set<String>)
+        case skipped(localIDs: [String])
+        case queuedDelete(localIDs: [String])
+    }
+
+    // PhotoKit suspends on each write. Another tap mustn't commit the same
+    // pending edits twice or pop history while an undo is still in flight.
+    private var isWriting = false
+    var canUndo: Bool { !isWriting && !undoStack.isEmpty }
+
+    private func beginWrite() -> Bool {
+        guard !isWriting else {
+            heroDepartedID = nil
+            reportWriteFailure("A change is still saving. Please try again.")
+            return false
+        }
+        isWriting = true
+        return true
+    }
 
     private func pushUndo(_ action: SortAction) {
         undoStack.append(action)
@@ -408,65 +425,128 @@ final class SortSessionViewModel {
     // MARK: - Favorite
 
     func toggleFavorite() async {
-        guard let asset = currentAsset else { return }
+        guard let asset = currentAsset, beginWrite() else { return }
+        defer { isWriting = false }
         let newValue = !isFavorite
         do {
             try await AlbumService.performFavorite(asset: asset, favorite: newValue)
-            isFavorite = newValue
+            if currentAssetID == asset.localIdentifier { isFavorite = newValue }
             Haptics.tap()
         } catch {
             Haptics.warning()
+            reportWriteFailure("Couldn't update this favorite. Please try again.")
         }
     }
 
     // MARK: - Album toggling
 
+    /// Apply the same accounting to a tap, a batch and their inverses.
+    /// A membership already in the requested state corrects a stale cache
+    /// but contributes neither a count delta nor a new history entry.
+    private func writeAlbums(
+        _ edits: [AlbumEdit], undoing: Bool = false
+    ) async -> (applied: [AlbumEdit], failed: [AlbumEdit]) {
+        var applied: [AlbumEdit] = []
+        var failed: [AlbumEdit] = []
+        for edit in edits {
+            let albumID = edit.albumID
+            guard let collection = AlbumService.collection(for: albumID) else {
+                failed.append(edit)
+                continue
+            }
+            let adding = undoing ? !edit.adding : edit.adding
+            var changed: [String] = []
+            var failures: [String] = []
+            for id in edit.photoIDs {
+                guard let asset = AlbumService.asset(for: id) else {
+                    failures.append(id)
+                    continue
+                }
+                do {
+                    let didChange: Bool
+                    if adding {
+                        didChange = try await AlbumService.add(asset, to: collection)
+                        evaluator.noteAdded(asset: id, to: albumID)
+                    } else {
+                        didChange = try await AlbumService.remove(asset, from: collection)
+                        evaluator.noteRemoved(asset: id, from: albumID)
+                    }
+                    if didChange { changed.append(id) }
+                } catch {
+                    failures.append(id)
+                    Logger.app.error("Album write failed: \(error.localizedDescription)")
+                }
+            }
+            if !changed.isEmpty {
+                applied.append(AlbumEdit(albumID: albumID, adding: adding, photoIDs: changed))
+                if adding {
+                    noteSessionAdds(changed, albumID: albumID)
+                } else {
+                    noteSessionRemovals(changed, albumID: albumID)
+                }
+                applyLocalMembershipChange(albumID: albumID, delta: adding ? changed.count : -changed.count)
+            }
+            if !failures.isEmpty {
+                failed.append(AlbumEdit(albumID: albumID, adding: edit.adding, photoIDs: failures))
+            }
+        }
+        let count = failed.reduce(0) { $0 + $1.photoIDs.count }
+        if count > 0 {
+            Haptics.warning()
+            if undoing {
+                reportWriteFailure("Couldn't undo \(count) change\(count == 1 ? "" : "s"). Tap Undo to retry.")
+            } else {
+                reportWriteFailure(count: count, noun: "album change")
+            }
+        }
+        return (applied, failed)
+    }
+
     /// Toggle the current asset's membership in the given album.
     func toggleAlbum(_ albumLocalID: String) async {
-        guard let asset = currentAsset else { return }
-
+        guard beginWrite() else { return }
+        defer { isWriting = false }
+        guard let asset = currentAsset else {
+            heroDepartedID = nil
+            reportWriteFailure("This photo is unavailable.")
+            return
+        }
         if isMultiSelectActive {
             toggleAlbumPending(albumLocalID, asset: asset)
             return
         }
 
-        guard let collection = AlbumService.collection(for: albumLocalID) else { return }
-        let isMember = memberships.first { $0.id == albumLocalID }?.isMember
-            ?? evaluator.members(of: albumLocalID).contains(asset.localIdentifier)
-        let wasSatisfied = isSatisfied
-        do {
-            if isMember {
-                try await AlbumService.remove(asset, from: collection, assumeMember: true)
-                evaluator.noteRemoved(asset: asset.localIdentifier, from: albumLocalID)
-                noteSessionRemovals([asset.localIdentifier], albumID: albumLocalID)
-                applyLocalMembershipChange(albumID: albumLocalID, delta: -1)
-                recomputeMemberships()
-                Haptics.tap()
+        let id = asset.localIdentifier
+        let adding = !evaluator.members(of: albumLocalID).contains(id)
+        let edit = AlbumEdit(albumID: albumLocalID, adding: adding, photoIDs: [id])
+        let result = await writeAlbums([edit])
+        if !result.applied.isEmpty {
+            Haptics.tap()
+            if adding && context.albumLocalIDs.contains(albumLocalID) {
+                pushUndo(.sorted(localID: id, albumID: albumLocalID))
+                finishSort(of: id)
+                return
             } else {
-                try await AlbumService.add(asset, to: collection, assumeNotMember: true)
-                evaluator.noteAdded(asset: asset.localIdentifier, to: albumLocalID)
-                noteSessionAdds([asset.localIdentifier], albumID: albumLocalID)
-                applyLocalMembershipChange(albumID: albumLocalID, delta: +1)
-                if !wasSatisfied {
-                    let newMemberships = evaluator.albumMemberships(for: asset, in: context)
-                    if newMemberships.contains(where: \.isMember) {
-                        pushUndo(.sorted(localID: asset.localIdentifier, albumID: albumLocalID))
-                        Haptics.tap()
-                        advance(removingCurrent: true)
-                        return
-                    }
-                }
-                // Not advancing — the photo stays current, so its hero image
-                // must come back once the in-progress flight lands.
-                if heroDepartedID == asset.localIdentifier { heroDepartedID = nil }
-                recomputeMemberships()
-                Haptics.tap()
+                pushUndo(.albumEdits(result.applied, restoreIDs: []))
             }
-        } catch {
-            if heroDepartedID == asset.localIdentifier { heroDepartedID = nil }
-            Haptics.warning()
-            Logger.app.error("toggleAlbum failed: \(error.localizedDescription, privacy: .public)")
-            reportWriteFailure("Couldn't save that change. Check your connection and try again.")
+        }
+        if heroDepartedID == id { heroDepartedID = nil }
+        recomputeMemberships()
+    }
+
+    /// The carousel can move during a PhotoKit write. Only advance when
+    /// the photo that was saved is still the one on screen.
+    private func finishSort(of id: String) {
+        guard evaluator.isSatisfied(assetID: id, in: context) else { return }
+        if currentAssetID == id {
+            advance(removingCurrent: true)
+        } else {
+            if heroDepartedID == id { heroDepartedID = nil }
+            guard let position = queue.firstIndex(of: id) else { return }
+            withAnimation(queueAnimation) {
+                queue.remove(at: position)
+                if position < index { index -= 1 }
+            }
         }
     }
 
@@ -542,183 +622,65 @@ final class SortSessionViewModel {
     }
 
     func deactivateMultiSelect() async {
-        if isBulkMode {
-            await commitBulkMultiSelect()
-            return
-        }
-
-        guard let asset = currentAsset else {
-            multiSelectAdds = []
-            multiSelectRemoves = []
-            isMultiSelectActive = false
-            extraAlbumIDs = []
-            extraAlbumInfos = []
-            return
-        }
-
-        let adds = multiSelectAdds
-        let removes = multiSelectRemoves
-        let hasChanges = !adds.isEmpty || !removes.isEmpty
-
-        if hasChanges && isSatisfied && !isSatisfiedByContextAlbum {
+        guard beginWrite() else { return }
+        defer { isWriting = false }
+        let bulk = isBulkMode
+        let ids = bulk ? Array(bulkSelectedIDs) : [currentAssetID].compactMap { $0 }
+        let hasChanges = !multiSelectAdds.isEmpty || !multiSelectRemoves.isEmpty
+        if !bulk && hasChanges && isSatisfied && !isSatisfiedByContextAlbum {
             showExtraOnlyAlert = true
             return
         }
 
-        // Commit all pending changes to PhotoKit.
-        var failures = 0
-        for albumID in adds {
-            guard let collection = AlbumService.collection(for: albumID) else { continue }
-            do {
-                try await AlbumService.add(asset, to: collection, assumeNotMember: true)
-                evaluator.noteAdded(asset: asset.localIdentifier, to: albumID)
-                noteSessionAdds([asset.localIdentifier], albumID: albumID)
-                applyLocalMembershipChange(albumID: albumID, delta: +1)
-            } catch {
-                failures += 1
-                Logger.app.error("multi-select add failed: \(error.localizedDescription, privacy: .public)")
+        let edits = multiSelectAdds.map { AlbumEdit(albumID: $0, adding: true, photoIDs: ids) }
+            + multiSelectRemoves.map { AlbumEdit(albumID: $0, adding: false, photoIDs: ids) }
+        let result = await writeAlbums(ids.isEmpty ? [] : edits)
+        let failedIDs = Set(result.failed.flatMap(\.photoIDs))
+        if bulk {
+            // Removing the current photo resets its selection and extra albums.
+            // Preserve the destination picker when other photos need a retry.
+            let extras = extraAlbumInfos
+            finishBulkSort(applied: result.applied, failedIDs: failedIDs)
+            if isBulkMode && !failedIDs.isEmpty {
+                extraAlbumInfos = extras
+                extraAlbumIDs = Set(extras.map(\.id))
             }
         }
-        for albumID in removes {
-            guard let collection = AlbumService.collection(for: albumID) else { continue }
-            do {
-                try await AlbumService.remove(asset, from: collection, assumeMember: true)
-                evaluator.noteRemoved(asset: asset.localIdentifier, from: albumID)
-                noteSessionRemovals([asset.localIdentifier], albumID: albumID)
-                applyLocalMembershipChange(albumID: albumID, delta: -1)
-            } catch {
-                failures += 1
-                Logger.app.error("multi-select remove failed: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-        reportWriteFailure(count: failures, noun: "album change")
-
-        multiSelectAdds = []
-        multiSelectRemoves = []
-        isMultiSelectActive = false
-
-        // Keep only extras the asset is actually a member of after commit.
-        let assetID = asset.localIdentifier
-        let contextIDs = Set(context.albumLocalIDs)
-        extraAlbumIDs = extraAlbumIDs.filter { albumID in
-            !contextIDs.contains(albumID) &&
-            evaluator.members(of: albumID).contains(assetID)
-        }
-        refreshExtraAlbumInfos()
-        recomputeMemberships()
-
-        if hasChanges && isSatisfied {
-            pushUndo(.sortedMulti(
-                localID: asset.localIdentifier,
-                adds: Array(adds),
-                removes: Array(removes)
-            ))
-            Haptics.tap()
-            advance(removingCurrent: true)
-        }
-    }
-
-    private func commitBulkMultiSelect() async {
-        let selected = bulkSelectedIDs
-        let adds = multiSelectAdds
-        let removes = multiSelectRemoves
-
-        multiSelectAdds = []
-        multiSelectRemoves = []
-        isMultiSelectActive = false
-        extraAlbumIDs = []
-        extraAlbumInfos = []
-
-        guard !selected.isEmpty, !adds.isEmpty || !removes.isEmpty else {
-            recomputeMemberships()
-            return
-        }
-
-        var addedByAlbum: [String: [String]] = [:]
-        var removedByAlbum: [String: [String]] = [:]
-        var failures = 0
-
-        for albumID in adds {
-            guard let collection = AlbumService.collection(for: albumID) else { continue }
-            let members = evaluator.members(of: albumID)
-            var added: [String] = []
-            for photoID in selected {
-                if members.contains(photoID) { continue }
-                guard let asset = AlbumService.asset(for: photoID) else { continue }
-                do {
-                    try await AlbumService.add(asset, to: collection, assumeNotMember: true)
-                    evaluator.noteAdded(asset: photoID, to: albumID)
-                    added.append(photoID)
-                } catch {
-                    failures += 1
-                    Logger.app.error("bulk multi-select add failed: \(error.localizedDescription, privacy: .public)")
+        if bulk == isBulkMode {
+            // Never transfer an old photo's pending edits to a new one.
+            let retry = bulk || currentAssetID == ids.first ? result.failed : []
+            multiSelectAdds = Set(retry.filter(\.adding).map(\.albumID))
+            multiSelectRemoves = Set(retry.filter { !$0.adding }.map(\.albumID))
+            isMultiSelectActive = !retry.isEmpty
+            if !isMultiSelectActive {
+                if !bulk, let id = currentAssetID {
+                    extraAlbumIDs = extraAlbumIDs.filter { evaluator.members(of: $0).contains(id) }
+                    refreshExtraAlbumInfos()
+                } else {
+                    extraAlbumIDs = []
+                    extraAlbumInfos = []
                 }
             }
-            if !added.isEmpty {
-                addedByAlbum[albumID] = added
-                noteSessionAdds(added, albumID: albumID)
-                applyLocalMembershipChange(albumID: albumID, delta: added.count)
-            }
         }
-
-        for albumID in removes {
-            guard let collection = AlbumService.collection(for: albumID) else { continue }
-            let members = evaluator.members(of: albumID)
-            var removed: [String] = []
-            for photoID in selected {
-                if !members.contains(photoID) { continue }
-                guard let asset = AlbumService.asset(for: photoID) else { continue }
-                do {
-                    try await AlbumService.remove(asset, from: collection, assumeMember: true)
-                    evaluator.noteRemoved(asset: photoID, from: albumID)
-                    removed.append(photoID)
-                } catch {
-                    failures += 1
-                    Logger.app.error("bulk multi-select remove failed: \(error.localizedDescription, privacy: .public)")
-                }
-            }
-            if !removed.isEmpty {
-                removedByAlbum[albumID] = removed
-                noteSessionRemovals(removed, albumID: albumID)
-                applyLocalMembershipChange(albumID: albumID, delta: -removed.count)
-            }
-        }
-        reportWriteFailure(count: failures, noun: "photo")
-
-        var removedFromQueue: [String] = []
-        for id in selected {
-            if evaluator.isSatisfied(assetID: id, in: context) {
-                removedFromQueue.append(id)
-            }
-        }
-
-        if !removedFromQueue.isEmpty {
-            let removedSet = Set(removedFromQueue)
-            withAnimation(queueAnimation) {
-                queue.removeAll { removedSet.contains($0) }
-            }
-            if index >= queue.count { index = max(0, queue.count - 1) }
-            bulkSelectedIDs.subtract(removedFromQueue)
-        }
-
-        pushUndo(.bulkSorted(
-            addedByAlbum: addedByAlbum,
-            removedByAlbum: removedByAlbum,
-            removedFromQueue: removedFromQueue
-        ))
-        Haptics.success()
         recomputeMemberships()
-        refreshCurrent()
+
+        if !bulk, let id = ids.first, !result.applied.isEmpty {
+            // A successful extra album mustn't hide a failed destination.
+            // Leave incomplete work pending on this photo for the next Save.
+            let satisfied = evaluator.isSatisfied(assetID: id, in: context)
+            pushUndo(.albumEdits(result.applied, restoreIDs: satisfied ? [id] : []))
+            if failedIDs.isEmpty && satisfied {
+                Haptics.tap()
+                finishSort(of: id)
+            }
+        }
     }
 
     func skipFromExtraOnlyAlert() async {
         showExtraOnlyAlert = false
-        multiSelectAdds = []
-        multiSelectRemoves = []
-        isMultiSelectActive = false
-        extraAlbumIDs = []
-        extraAlbumInfos = []
-        await skip()
+        if saveLocalAction(.skip, bulk: false) {
+            isMultiSelectActive = false
+        }
     }
 
     func dismissExtraOnlyAlert() {
@@ -782,207 +744,125 @@ final class SortSessionViewModel {
     }
 
     func bulkSortToAlbum(_ albumID: String) async {
-        let selected = bulkSelectedIDs
-        guard !selected.isEmpty else { return }
-        guard let collection = AlbumService.collection(for: albumID) else { return }
+        guard !bulkSelectedIDs.isEmpty, beginWrite() else { return }
+        defer { isWriting = false }
+        let edit = AlbumEdit(albumID: albumID, adding: true, photoIDs: Array(bulkSelectedIDs))
+        let result = await writeAlbums([edit])
+        finishBulkSort(applied: result.applied, failedIDs: Set(result.failed.flatMap(\.photoIDs)))
+    }
 
-        let members = evaluator.members(of: albumID)
-        var addedIDs: [String] = []
-        var failures = 0
-
-        for id in selected {
-            if members.contains(id) { continue }
-            guard let asset = AlbumService.asset(for: id) else { continue }
-            do {
-                try await AlbumService.add(asset, to: collection, assumeNotMember: true)
-                evaluator.noteAdded(asset: id, to: albumID)
-                addedIDs.append(id)
-            } catch {
-                failures += 1
-                Logger.app.error("bulk sort failed: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-        reportWriteFailure(count: failures, noun: "photo")
-
-        if !addedIDs.isEmpty {
-            noteSessionAdds(addedIDs, albumID: albumID)
-            applyLocalMembershipChange(albumID: albumID, delta: addedIDs.count)
-        }
-
-        var removedIDs: [String] = []
-        for id in selected {
-            if evaluator.isSatisfied(assetID: id, in: context) {
-                removedIDs.append(id)
-            }
-        }
-
-        if !removedIDs.isEmpty {
-            let removedSet = Set(removedIDs)
+    private func finishBulkSort(applied: [AlbumEdit], failedIDs: Set<String>) {
+        guard !applied.isEmpty else { return }
+        let changed = Set(applied.flatMap(\.photoIDs))
+        let satisfied = changed.filter { evaluator.isSatisfied(assetID: $0, in: context) }
+        let completed = satisfied.subtracting(failedIDs)
+        if !completed.isEmpty {
             withAnimation(queueAnimation) {
-                queue.removeAll { removedSet.contains($0) }
+                queue.removeAll { completed.contains($0) }
             }
             if index >= queue.count { index = max(0, queue.count - 1) }
+            bulkSelectedIDs.subtract(completed)
         }
 
-        bulkSelectedIDs.subtract(removedIDs)
-
-        pushUndo(.bulkSorted(
-            addedByAlbum: addedIDs.isEmpty ? [:] : [albumID: addedIDs],
-            removedByAlbum: [:],
-            removedFromQueue: removedIDs
-        ))
-        Haptics.success()
+        pushUndo(.albumEdits(applied, restoreIDs: satisfied))
+        if failedIDs.isEmpty { Haptics.success() }
         refreshCurrent()
     }
 
     // MARK: - Bulk skip / delete / favorite
 
     func bulkSkip() async {
-        let selected = Array(bulkSelectedIDs)
-        guard !selected.isEmpty else { return }
-
-        for id in selected {
-            let skip = PhotoSkip(assetLocalID: id)
-            skip.context = context
-            modelContext.insert(skip)
-        }
-        try? modelContext.save()
-
-        let removedSet = Set(selected)
-        withAnimation(queueAnimation) {
-            queue.removeAll { removedSet.contains($0) }
-        }
-        if index >= queue.count { index = max(0, queue.count - 1) }
-        bulkSelectedIDs = []
-
-        pushUndo(.bulkSkipped(localIDs: selected))
-        Haptics.swipe()
-        refreshCurrent()
+        saveLocalAction(.skip, bulk: true)
     }
 
     func bulkQueueDelete() async {
-        let selected = Array(bulkSelectedIDs)
-        guard !selected.isEmpty else { return }
-
-        for id in selected {
-            let pd = PendingDelete(assetLocalID: id)
-            pd.context = context
-            modelContext.insert(pd)
-        }
-        try? modelContext.save()
-
-        let removedSet = Set(selected)
-        withAnimation(queueAnimation) {
-            queue.removeAll { removedSet.contains($0) }
-        }
-        if index >= queue.count { index = max(0, queue.count - 1) }
-        bulkSelectedIDs = []
-
-        pushUndo(.bulkDeleted(localIDs: selected))
-        Haptics.warning()
-        refreshCurrent()
+        saveLocalAction(.trash, bulk: true)
     }
 
     func bulkToggleFavorite() async {
         let selected = Array(bulkSelectedIDs)
-        guard !selected.isEmpty else { return }
+        guard !selected.isEmpty, beginWrite() else { return }
+        defer { isWriting = false }
         let assets = AlbumService.assets(for: selected)
         let shouldFavorite = assets.contains { !$0.isFavorite }
-        var failures = 0
-        for asset in assets {
+        var failures = selected.count - assets.count
+        for asset in assets where asset.isFavorite != shouldFavorite {
             do {
                 try await AlbumService.performFavorite(asset: asset, favorite: shouldFavorite)
             } catch {
                 failures += 1
-                Logger.app.error("bulk favorite failed: \(error.localizedDescription, privacy: .public)")
+                Logger.app.error("Bulk favorite failed: \(error.localizedDescription)")
             }
         }
         reportWriteFailure(count: failures, noun: "favorite")
-        Haptics.tap()
+        if failures == 0 { Haptics.tap() }
         refreshCurrent()
     }
 
-    // MARK: - Bulk undo
+    /// Save any unrelated pending edits before staging this action so a
+    /// rollback only affects the skip/trash rows owned by this operation.
+    private func persistLocalChange(_ change: () -> Void) -> Bool {
+        do {
+            if modelContext.hasChanges { try modelContext.save() }
+            change()
+            do {
+                try modelContext.save()
+            } catch {
+                modelContext.rollback()
+                throw error
+            }
+            return true
+        } catch {
+            heroDepartedID = nil
+            Haptics.warning()
+            Logger.app.error("Local save failed: \(error.localizedDescription)")
+            reportWriteFailure("Couldn't save this change on your device. Please try again.")
+            return false
+        }
+    }
 
-    private func undoBulkSort(addedByAlbum: [String: [String]], removedByAlbum: [String: [String]], removedFromQueue: [String]) async {
-        var failures = 0
-        for (albumID, photoIDs) in addedByAlbum {
-            guard let collection = AlbumService.collection(for: albumID) else { continue }
-            for id in photoIDs {
-                guard let asset = AlbumService.asset(for: id) else { continue }
-                do {
-                    try await AlbumService.remove(asset, from: collection, assumeMember: true)
-                    evaluator.noteRemoved(asset: id, from: albumID)
-                } catch {
-                    failures += 1
-                    Logger.app.error("undo bulk remove failed: \(error.localizedDescription, privacy: .public)")
+    private enum LocalAction { case skip, trash }
+
+    @discardableResult
+    private func saveLocalAction(_ action: LocalAction, bulk: Bool) -> Bool {
+        let ids = bulk ? Array(bulkSelectedIDs) : [currentAsset?.localIdentifier].compactMap { $0 }
+        guard !ids.isEmpty, beginWrite() else { return false }
+        defer { isWriting = false }
+        let saved = persistLocalChange {
+            for id in ids {
+                switch action {
+                case .skip:
+                    let skip = PhotoSkip(assetLocalID: id)
+                    skip.context = context
+                    modelContext.insert(skip)
+                case .trash:
+                    let pd = PendingDelete(assetLocalID: id)
+                    pd.context = context
+                    modelContext.insert(pd)
                 }
             }
-            noteSessionRemovals(photoIDs, albumID: albumID)
-            applyLocalMembershipChange(albumID: albumID, delta: -photoIDs.count)
         }
-
-        for (albumID, photoIDs) in removedByAlbum {
-            guard let collection = AlbumService.collection(for: albumID) else { continue }
-            for id in photoIDs {
-                guard let asset = AlbumService.asset(for: id) else { continue }
-                do {
-                    try await AlbumService.add(asset, to: collection, assumeNotMember: true)
-                    evaluator.noteAdded(asset: id, to: albumID)
-                } catch {
-                    failures += 1
-                    Logger.app.error("undo bulk add failed: \(error.localizedDescription, privacy: .public)")
-                }
+        guard saved else { return false }
+        switch action {
+        case .skip:
+            pushUndo(.skipped(localIDs: ids))
+            Haptics.swipe()
+        case .trash:
+            pushUndo(.queuedDelete(localIDs: ids))
+            Haptics.warning()
+        }
+        if bulk {
+            let removedSet = Set(ids)
+            withAnimation(queueAnimation) {
+                queue.removeAll { removedSet.contains($0) }
             }
-            noteSessionAdds(photoIDs, albumID: albumID)
-            applyLocalMembershipChange(albumID: albumID, delta: photoIDs.count)
+            if index >= queue.count { index = max(0, queue.count - 1) }
+            bulkSelectedIDs.subtract(removedSet)
+            refreshCurrent()
+        } else {
+            advance(removingCurrent: true)
         }
-        if failures > 0 {
-            reportWriteFailure("Couldn't fully undo — \(failures) change\(failures == 1 ? "" : "s") didn't revert.")
-        }
-
-        withAnimation(queueAnimation) {
-            for id in removedFromQueue { insertInPoolOrder(id) }
-        }
-        if let first = removedFromQueue.compactMap({ queue.firstIndex(of: $0) }).min() {
-            index = first
-        }
-
-        refreshCurrent()
-    }
-
-    private func undoBulkSkip(ids: [String]) async {
-        for id in ids {
-            if let row = context.skips.first(where: { $0.assetLocalID == id }) {
-                modelContext.delete(row)
-            }
-        }
-        try? modelContext.save()
-
-        withAnimation(queueAnimation) {
-            for id in ids { insertInPoolOrder(id) }
-        }
-        if let first = ids.compactMap({ queue.firstIndex(of: $0) }).min() {
-            index = first
-        }
-        refreshCurrent()
-    }
-
-    private func undoBulkDelete(ids: [String]) async {
-        for id in ids {
-            if let row = context.pendingDeletes.first(where: { $0.assetLocalID == id }) {
-                modelContext.delete(row)
-            }
-        }
-        try? modelContext.save()
-
-        withAnimation(queueAnimation) {
-            for id in ids { insertInPoolOrder(id) }
-        }
-        if let first = ids.compactMap({ queue.firstIndex(of: $0) }).min() {
-            index = first
-        }
-        refreshCurrent()
+        return true
     }
 
     // MARK: - Advance / back
@@ -1030,23 +910,7 @@ final class SortSessionViewModel {
     // MARK: - Skip
 
     func skip() async {
-        guard let asset = currentAsset else { return }
-        let id = asset.localIdentifier
-        let skip = PhotoSkip(assetLocalID: id)
-        skip.context = context
-        modelContext.insert(skip)
-        try? modelContext.save()
-        pushUndo(.skipped(localID: id))
-        Haptics.swipe()
-        advance(removingCurrent: true)
-    }
-
-    private func undoSkip(id: String) async {
-        if let row = context.skips.first(where: { $0.assetLocalID == id }) {
-            modelContext.delete(row)
-            try? modelContext.save()
-        }
-        restoreToQueue(id)
+        saveLocalAction(.skip, bulk: false)
     }
 
     /// Insert `id` into the queue at the position that keeps the queue in the
@@ -1071,92 +935,78 @@ final class SortSessionViewModel {
     // MARK: - Delete (queue)
 
     func queueDelete() async {
-        guard let asset = currentAsset else { return }
-        let id = asset.localIdentifier
-        let pd = PendingDelete(assetLocalID: id)
-        pd.context = context
-        modelContext.insert(pd)
-        try? modelContext.save()
-        pushUndo(.queuedDelete(localID: id))
-        Haptics.warning()
-        advance(removingCurrent: true)
+        saveLocalAction(.trash, bulk: false)
     }
 
-    private func undoQueueDelete(id: String) async {
-        if let row = context.pendingDeletes.first(where: { $0.assetLocalID == id }) {
-            modelContext.delete(row)
-            try? modelContext.save()
+    // MARK: - Undo
+
+    private func restoreAfterUndo(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        if ids.count == 1, let id = ids.first {
+            restoreToQueue(id)
+            return
         }
-        restoreToQueue(id)
-    }
-
-    // MARK: - Undo (sort)
-
-    private func undoSort(id: String, albumID: String) async {
-        guard let asset = AlbumService.asset(for: id),
-              let collection = AlbumService.collection(for: albumID) else { return }
-        do {
-            try await AlbumService.remove(asset, from: collection, assumeMember: true)
-            evaluator.noteRemoved(asset: id, from: albumID)
-            noteSessionRemovals([id], albumID: albumID)
-            applyLocalMembershipChange(albumID: albumID, delta: -1)
-        } catch {
-            Logger.app.error("undo sort failed: \(error.localizedDescription, privacy: .public)")
-            reportWriteFailure("Couldn't fully undo that change.")
+        withAnimation(queueAnimation) {
+            for id in ids { insertInPoolOrder(id) }
         }
-        restoreToQueue(id)
+        if let first = queue.firstIndex(where: ids.contains) { index = first }
+        refreshCurrent()
     }
 
-    private func undoSortMulti(id: String, adds: [String], removes: [String]) async {
-        guard let asset = AlbumService.asset(for: id) else { return }
-        var failures = 0
-        for albumID in adds {
-            guard let collection = AlbumService.collection(for: albumID) else { continue }
-            do {
-                try await AlbumService.remove(asset, from: collection, assumeMember: true)
-                evaluator.noteRemoved(asset: id, from: albumID)
-                noteSessionRemovals([id], albumID: albumID)
-                applyLocalMembershipChange(albumID: albumID, delta: -1)
-            } catch {
-                failures += 1
-                Logger.app.error("undo multi remove failed: \(error.localizedDescription, privacy: .public)")
+    private func undoAlbumEdits(_ edits: [AlbumEdit], restoreIDs: Set<String>) async {
+        let result = await writeAlbums(edits, undoing: true)
+        let failedIDs = Set(result.failed.flatMap(\.photoIDs))
+        if result.failed.isEmpty {
+            undoStack.removeLast()
+        } else if case .albumEdits = undoStack.last {
+            undoStack[undoStack.count - 1] = .albumEdits(
+                result.failed, restoreIDs: restoreIDs.intersection(failedIDs)
+            )
+        }
+
+        // An incomplete sort may still be in the queue while awaiting retry.
+        // Only reinsert a photo after all its inverses have succeeded and it
+        // no longer belongs to another destination.
+        let restored = restoreIDs.subtracting(failedIDs).filter {
+            !queue.contains($0) && !evaluator.isSatisfied(assetID: $0, in: context)
+        }
+        restoreAfterUndo(restored)
+        recomputeMemberships()
+    }
+
+    private func undoLocalChange<Row: PersistentModel>(
+        _ ids: [String], rows: [Row], assetID: KeyPath<Row, String>
+    ) {
+        let selected = Set(ids)
+        let matching = rows.filter { selected.contains($0[keyPath: assetID]) }
+        let restored = Set(matching.map { $0[keyPath: assetID] })
+        if !matching.isEmpty {
+            let saved = persistLocalChange {
+                for row in matching { modelContext.delete(row) }
             }
+            guard saved else { return }
         }
-        for albumID in removes {
-            guard let collection = AlbumService.collection(for: albumID) else { continue }
-            do {
-                try await AlbumService.add(asset, to: collection, assumeNotMember: true)
-                evaluator.noteAdded(asset: id, to: albumID)
-                noteSessionAdds([id], albumID: albumID)
-                applyLocalMembershipChange(albumID: albumID, delta: +1)
-            } catch {
-                failures += 1
-                Logger.app.error("undo multi add failed: \(error.localizedDescription, privacy: .public)")
-            }
+        // The user may already have restored or deleted items in another view.
+        undoStack.removeLast()
+        if restored != selected {
+            reportWriteFailure("Some photos were no longer in this list.")
         }
-        if failures > 0 {
-            reportWriteFailure("Couldn't fully undo — \(failures) change\(failures == 1 ? "" : "s") didn't revert.")
-        }
-        restoreToQueue(id)
+        restoreAfterUndo(restored)
     }
 
     func undo() async {
-        guard let action = undoStack.popLast() else { return }
+        guard let action = undoStack.last, beginWrite() else { return }
+        defer { isWriting = false }
         switch action {
         case .sorted(let id, let albumID):
-            await undoSort(id: id, albumID: albumID)
-        case .sortedMulti(let id, let adds, let removes):
-            await undoSortMulti(id: id, adds: adds, removes: removes)
-        case .skipped(let id):
-            await undoSkip(id: id)
-        case .queuedDelete(let id):
-            await undoQueueDelete(id: id)
-        case .bulkSorted(let added, let removed, let removedFromQueue):
-            await undoBulkSort(addedByAlbum: added, removedByAlbum: removed, removedFromQueue: removedFromQueue)
-        case .bulkSkipped(let ids):
-            await undoBulkSkip(ids: ids)
-        case .bulkDeleted(let ids):
-            await undoBulkDelete(ids: ids)
+            let edit = AlbumEdit(albumID: albumID, adding: true, photoIDs: [id])
+            await undoAlbumEdits([edit], restoreIDs: [id])
+        case .albumEdits(let edits, let restoreIDs):
+            await undoAlbumEdits(edits, restoreIDs: restoreIDs)
+        case .skipped(let ids):
+            undoLocalChange(ids, rows: context.skips, assetID: \.assetLocalID)
+        case .queuedDelete(let ids):
+            undoLocalChange(ids, rows: context.pendingDeletes, assetID: \.assetLocalID)
         }
     }
 

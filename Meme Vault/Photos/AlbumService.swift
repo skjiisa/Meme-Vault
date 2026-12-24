@@ -7,6 +7,7 @@
 
 import Foundation
 import Photos
+import Synchronization
 
 /// Lightweight, value-typed snapshot of a `PHAssetCollection` for use in views.
 /// `nonisolated`: pure data constructed on whatever queue fetched the
@@ -140,40 +141,37 @@ enum AlbumService {
         return result.count > 0
     }
 
-    /// Adds an asset to an album. No-op if already a member. Pass
-    /// `assumeNotMember: true` to skip the membership pre-check when the
-    /// caller already knows the asset is missing (e.g. from a cached
-    /// evaluator state) — this avoids a redundant PhotoKit fetch in the hot
-    /// sort path.
-    static func add(
-        _ asset: PHAsset,
-        to collection: PHAssetCollection,
-        assumeNotMember: Bool = false
+    /// A successful PhotoKit transaction can contain zero change requests.
+    /// Reject that case so callers don't record an edit that never ran.
+    private static func changeAlbum(
+        _ collection: PHAssetCollection,
+        edit: @escaping @Sendable (PHAssetCollectionChangeRequest) -> Void
     ) async throws {
-        if !assumeNotMember, isAsset(asset, memberOf: collection) { return }
+        let submitted = Mutex(false)
         try await performChanges {
-            guard let req = PHAssetCollectionChangeRequest(for: collection) else {
-                return
-            }
-            req.addAssets([asset] as NSArray)
+            guard let request = PHAssetCollectionChangeRequest(for: collection) else { return }
+            edit(request)
+            submitted.withLock { $0 = true }
+        }
+        guard submitted.withLock({ $0 }) else {
+            throw AlbumServiceError.writeFailed("Photos couldn't edit this album.")
         }
     }
 
-    /// Removes an asset from an album. No-op if not a member. Pass
-    /// `assumeMember: true` to skip the membership pre-check when the caller
-    /// already knows the asset is a member.
-    static func remove(
-        _ asset: PHAsset,
-        from collection: PHAssetCollection,
-        assumeMember: Bool = false
-    ) async throws {
-        if !assumeMember, !isAsset(asset, memberOf: collection) { return }
-        try await performChanges {
-            guard let req = PHAssetCollectionChangeRequest(for: collection) else {
-                return
-            }
-            req.removeAssets([asset] as NSArray)
-        }
+    /// Check live membership even when the session cache suggests a change.
+    /// An existing membership must never become an undoable addition.
+    @discardableResult
+    static func add(_ asset: PHAsset, to collection: PHAssetCollection) async throws -> Bool {
+        guard !isAsset(asset, memberOf: collection) else { return false }
+        try await changeAlbum(collection) { $0.addAssets([asset] as NSArray) }
+        return true
+    }
+
+    @discardableResult
+    static func remove(_ asset: PHAsset, from collection: PHAssetCollection) async throws -> Bool {
+        guard isAsset(asset, memberOf: collection) else { return false }
+        try await changeAlbum(collection) { $0.removeAssets([asset] as NSArray) }
+        return true
     }
 
     // MARK: - Favorite
@@ -229,10 +227,7 @@ enum AlbumService {
             guard let collection = collection(for: albumInfo.id) else { continue }
             let assets = PHAsset.fetchAssets(in: collection, options: nil)
             guard assets.count > 0 else { continue }
-            try await performChanges {
-                guard let req = PHAssetCollectionChangeRequest(for: collection) else { return }
-                req.removeAssets(assets)
-            }
+            try await changeAlbum(collection) { $0.removeAssets(assets) }
         }
     }
     #endif
