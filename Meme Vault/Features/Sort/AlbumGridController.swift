@@ -18,7 +18,12 @@ struct AlbumThumbnail: Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 }
 
-nonisolated enum AlbumGroup: Hashable, Sendable { case context, pinned, extra }
+nonisolated enum AlbumGroup: Hashable, Sendable {
+    case context   // Destination album: tap sorts immediately.
+    case hybrid    // Destination album flagged multi-select: counts as sorted, but tap enters multi-select.
+    case pinned    // Non-destination: faded, tap enters multi-select, never counts as sorted.
+    case extra     // Non-context albums surfaced during multi-select.
+}
 
 /// Stable identity for a grid item — the same album never appears in two groups
 /// (pinned excludes context, extras exclude both), but the composite key keeps
@@ -43,6 +48,8 @@ final class AlbumGridController: NSObject, UICollectionViewDelegate {
     var onTap: (AlbumGroup, String) -> Void = { _, _ in }
     /// Long-press → "View Contents".
     var onViewContents: (String, String) -> Void = { _, _ in }
+    /// Long-press → set a destination album's tap behavior (multi-select or not).
+    var onSetMultiSelect: (String, Bool) -> Void = { _, _ in }
 
     // Snapshot of model state the cells read, keyed by album id.
     private var infoByID: [String: AlbumInfo] = [:]
@@ -121,6 +128,7 @@ final class AlbumGridController: NSObject, UICollectionViewDelegate {
 
     func update(
         context: [AlbumInfo],
+        multiSelectIDs: Set<String>,
         pinned: [AlbumInfo],
         extras: [AlbumInfo],
         memberIDs: Set<String>,
@@ -128,10 +136,13 @@ final class AlbumGridController: NSObject, UICollectionViewDelegate {
         bulkDirect: Bool,
         animated: Bool
     ) {
+        // A destination flagged multi-select renders in the `.hybrid` group (badge
+        // + multi-select tap) but keeps its position in the destination order.
+        func destGroup(_ id: String) -> AlbumGroup { multiSelectIDs.contains(id) ? .hybrid : .context }
         // Cache lookups for the cell registration.
         var infos: [String: AlbumInfo] = [:]
         var groups: [String: AlbumGroup] = [:]
-        for i in context { infos[i.id] = i; groups[i.id] = .context }
+        for i in context { infos[i.id] = i; groups[i.id] = destGroup(i.id) }
         for i in pinned { infos[i.id] = i; groups[i.id] = .pinned }
         for i in extras { infos[i.id] = i; groups[i.id] = .extra }
 
@@ -148,7 +159,7 @@ final class AlbumGridController: NSObject, UICollectionViewDelegate {
 
         var snapshot = NSDiffableDataSourceSnapshot<Int, AlbumItem>()
         snapshot.appendSections([0])
-        snapshot.appendItems(context.map { AlbumItem(id: $0.id, group: .context) }, toSection: 0)
+        snapshot.appendItems(context.map { AlbumItem(id: $0.id, group: destGroup($0.id)) }, toSection: 0)
         snapshot.appendItems(pinned.map { AlbumItem(id: $0.id, group: .pinned) }, toSection: 0)
         snapshot.appendItems(extras.map { AlbumItem(id: $0.id, group: .extra) }, toSection: 0)
 
@@ -223,7 +234,26 @@ final class AlbumGridController: NSObject, UICollectionViewDelegate {
             let view = UIAction(title: "View Contents", image: UIImage(systemName: "photo.on.rectangle")) { _ in
                 self?.onViewContents(info.id, info.title)
             }
-            return UIMenu(children: [sort, view])
+            var children: [UIMenuElement] = [sort, view]
+            // Destination albums (immediate or multi-select) can switch tap behavior
+            // from a submenu; pinned/extra albums have no "type" to change.
+            if item.group == .context || item.group == .hybrid {
+                let isMulti = item.group == .hybrid
+                let sortOnTap = UIAction(title: "Sort on Tap",
+                                         image: UIImage(systemName: "hand.tap"),
+                                         state: isMulti ? .off : .on) { _ in
+                    self?.onSetMultiSelect(item.id, false)
+                }
+                let multiOnTap = UIAction(title: "Multi-Select on Tap",
+                                          image: UIImage(systemName: "rectangle.stack.badge.plus"),
+                                          state: isMulti ? .on : .off) { _ in
+                    self?.onSetMultiSelect(item.id, true)
+                }
+                children.append(UIMenu(title: "Tap Behavior",
+                                       image: UIImage(systemName: "hand.tap"),
+                                       children: [sortOnTap, multiOnTap]))
+            }
+            return UIMenu(children: children)
         }
     }
 }

@@ -27,6 +27,9 @@ struct ContextEditorView: View {
     @State private var sourceAlbumLocalID: String?
     @State private var albumOrder: [String] = []
     @State private var pinnedAlbumOrder: [String] = []
+    /// Subset of `albumOrder` whose albums start multi-select when tapped while
+    /// sorting (instead of sorting immediately). Set per-row via the album menu.
+    @State private var multiSelectIDs: Set<String> = []
     @State private var autoSortByCount: Bool = false
 
     @State private var saveFailed = false
@@ -90,7 +93,8 @@ struct ContextEditorView: View {
             .sheet(isPresented: $showingAlbumPicker) {
                 AlbumPicker(
                     title: "Destination Albums",
-                    mode: .multi(albumSelectionBinding)
+                    mode: .multi(albumSelectionBinding),
+                    excludeIDs: Set(pinnedAlbumOrder)
                 )
             }
             .sheet(isPresented: $showingPinnedPicker) {
@@ -177,28 +181,11 @@ struct ContextEditorView: View {
         Section {
             if !albumOrder.isEmpty {
                 ForEach(selectedAlbumInfos, id: \.id) { info in
-                    HStack {
-                        if !autoSortByCount {
-                            Image(systemName: "line.3.horizontal")
-                                .foregroundStyle(.tertiary)
-                                .font(.subheadline)
-                        }
-                        Image(systemName: "rectangle.stack")
-                            .foregroundStyle(.secondary)
-                        Text(info.title)
-                        Spacer()
-                        if autoSortByCount {
-                            Text("^[\(info.assetCount) photo](inflect: true)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                    destinationRow(info)
                 }
                 .onDelete { offsets in
                     let infos = selectedAlbumInfos
-                    for index in offsets {
-                        albumOrder.removeAll { $0 == infos[index].id }
-                    }
+                    for index in offsets { removeAlbum(infos[index].id) }
                 }
                 .onMove { from, to in
                     albumOrder.move(fromOffsets: from, toOffset: to)
@@ -213,8 +200,8 @@ struct ContextEditorView: View {
             }
         } footer: {
             Text(autoSortByCount
-                 ? "Albums are sorted by item count, most first."
-                 : "Hold and drag to reorder. Swipe to remove.")
+                 ? "Albums are sorted by item count, most first. Tap an album to set how tapping it behaves while sorting."
+                 : "Tap an album to set how tapping it behaves while sorting. Hold and drag to reorder; swipe to remove.")
         }
         Section {
             if !pinnedAlbumOrder.isEmpty {
@@ -248,6 +235,69 @@ struct ContextEditorView: View {
         }
     }
 
+    // MARK: - Destination rows
+
+    /// A destination album row. The whole row is a menu: tapping it lets the user
+    /// choose how the album behaves when tapped during sorting (sort immediately
+    /// vs. start multi-select), or remove it.
+    @ViewBuilder
+    private func destinationRow(_ info: AlbumInfo) -> some View {
+        let isMulti = multiSelectIDs.contains(info.id)
+        Menu {
+            Picker("Tap Behavior", selection: multiSelectBinding(info.id)) {
+                Label("Sort on Tap", systemImage: "hand.tap").tag(false)
+                Label("Multi-Select on Tap", systemImage: "rectangle.stack.badge.plus").tag(true)
+            }
+            Button(role: .destructive) {
+                removeAlbum(info.id)
+            } label: {
+                Label("Remove from Destinations", systemImage: "trash")
+            }
+        } label: {
+            HStack(spacing: 8) {
+                if !autoSortByCount {
+                    Image(systemName: "line.3.horizontal")
+                        .foregroundStyle(Color(.tertiaryLabel))
+                        .font(.subheadline)
+                }
+                Image(systemName: isMulti ? "rectangle.stack.badge.plus" : "rectangle.stack")
+                    .foregroundStyle(isMulti ? Color.accentColor : Color.secondary)
+                Text(info.title)
+                    .foregroundStyle(Color.primary)
+                Spacer()
+                if isMulti {
+                    Text("Multi-Select")
+                        .font(.caption)
+                        .foregroundStyle(Color.secondary)
+                } else if autoSortByCount {
+                    Text("^[\(info.assetCount) photo](inflect: true)")
+                        .font(.caption)
+                        .foregroundStyle(Color.secondary)
+                }
+                Image(systemName: "ellipsis.circle")
+                    .foregroundStyle(Color(.tertiaryLabel))
+            }
+            .contentShape(Rectangle())
+        }
+        // Render the menu's label as plain content so it doesn't inherit the
+        // accent (blue) button tint across the whole row.
+        .buttonStyle(.plain)
+    }
+
+    private func multiSelectBinding(_ id: String) -> Binding<Bool> {
+        Binding(
+            get: { multiSelectIDs.contains(id) },
+            set: { isOn in
+                if isOn { multiSelectIDs.insert(id) } else { multiSelectIDs.remove(id) }
+            }
+        )
+    }
+
+    private func removeAlbum(_ id: String) {
+        albumOrder.removeAll { $0 == id }
+        multiSelectIDs.remove(id)
+    }
+
     // MARK: - Setup
 
     private func setup() {
@@ -260,6 +310,7 @@ struct ContextEditorView: View {
             sourceAlbumLocalID = ctx.sourceAlbumLocalID
             albumOrder = ctx.albumLocalIDs
             pinnedAlbumOrder = ctx.pinnedAlbumLocalIDs
+            multiSelectIDs = Set(ctx.multiSelectAlbumLocalIDs)
             autoSortByCount = ctx.autoSortAlbumsByCount
         }
     }
@@ -354,6 +405,7 @@ struct ContextEditorView: View {
                 context.sourceAlbumLocalID = sourceKind == .album ? sourceAlbumLocalID : nil
                 context.albumLocalIDs = orderedIDs
                 context.pinnedAlbumLocalIDs = pinnedAlbumOrder
+                context.multiSelectAlbumLocalIDs = orderedIDs.filter { multiSelectIDs.contains($0) }
                 context.autoSortAlbumsByCount = autoSortByCount
             }
             if case .edit(let context) = mode { onEditSaved(context.uuid) }

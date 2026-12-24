@@ -543,6 +543,7 @@ final class SortSessionViewController: UIViewController {
         morph.onDragSelectionChanged = { [weak self] ids in self?.vm.setBulkSelection(ids) }
         album.onTap = { [weak self] group, albumID in self?.handleAlbumTap(group: group, albumID: albumID) }
         album.onViewContents = { [weak self] id, title in self?.onViewAlbum(id, title) }
+        album.onSetMultiSelect = { [weak self] albumID, isMulti in self?.vm.setMultiSelect(albumID, multiSelect: isMulti) }
 
         morph.applySnapshot(vm.queue, animated: false)
         carousel.applySnapshot(vm.queue, animated: false)
@@ -980,6 +981,7 @@ final class SortSessionViewController: UIViewController {
         let selected = vm.bulkSelectedIDs
         let multiSelect = vm.isMultiSelectActive
         let albumInfos = vm.albumInfos
+        let multiSelectIDs = vm.multiSelectAlbumIDs
         let pinned = vm.pinnedAlbumInfos
         let extras = vm.extraAlbumInfos
         let memberships = vm.memberships
@@ -1058,6 +1060,7 @@ final class SortSessionViewController: UIViewController {
         let memberIDs = Set(memberships.filter(\.isMember).map(\.id))
         album.update(
             context: albumInfos,
+            multiSelectIDs: multiSelectIDs,
             pinned: pinned,
             extras: extras,
             memberIDs: memberIDs,
@@ -1293,7 +1296,9 @@ final class SortSessionViewController: UIViewController {
                     vm.noteHeroFlightDeparture(vm.currentAssetID)
                 }
                 await vm.toggleAlbum(albumID)
-            case .pinned:
+            case .hybrid, .pinned:
+                // Hybrid albums count as sorted but, like pinned albums, tapping
+                // one starts multi-select rather than sorting the photo outright.
                 if !vm.isMultiSelectActive { await vm.activateMultiSelect() }
                 await vm.toggleAlbum(albumID)
             case .extra:

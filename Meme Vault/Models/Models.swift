@@ -47,6 +47,13 @@ final class OrgContext {
     /// Tapping one enters multi-select mode.
     var pinnedAlbumLocalIDs: [String] = []
 
+    /// Destination albums (a subset of `albumLocalIDs`) that start multi-select
+    /// when tapped in the sort flow instead of sorting the photo immediately —
+    /// the same tap behavior as a pinned album. They still count as sorted because
+    /// they remain in `albumLocalIDs`; this list only marks their tap behavior.
+    /// Set per-album from the destination list in the context editor.
+    var multiSelectAlbumLocalIDs: [String] = []
+
     /// When true, destination albums are sorted by item count (most first)
     /// instead of the manual order stored in `albumLocalIDs`.
     var autoSortAlbumsByCount: Bool = false
