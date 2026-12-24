@@ -26,7 +26,7 @@ struct Meme_VaultApp: App {
                     .environment(PhotoLibrary.shared)
                     .modelContainer(modelContainer)
             } else {
-                StorageRecoveryView(title: "Can’t Open Meme Vault") {
+                StorageRecoveryView(title: "Can’t Open Camera Collie") {
                     modelContainer = LocalStore.open()
                 }
             }
@@ -42,7 +42,7 @@ struct StorageRecoveryView: View {
         ContentUnavailableView {
             Label(title, systemImage: "externaldrive.badge.exclamationmark")
         } description: {
-            Text("Meme Vault couldn’t access its saved data. Check that your device has free storage, then try again. Keep the app installed to preserve your data.")
+            Text("Camera Collie couldn’t access its saved data. Check that your device has free storage, then try again. Keep the app installed to preserve your data.")
         } actions: {
             Button("Try Again", action: retry)
                 .buttonStyle(.borderedProminent)

@@ -305,11 +305,11 @@ private struct AuthorizationGateView: View {
     private var explanation: String {
         switch library.authorization {
         case .limited:
-            return "Meme Vault sorts your photos into your existing albums, so it needs to see your whole library. “Limited” access hides your albums, so the app can't work. Please choose Full Access in Settings."
+            return "Camera Collie sorts your photos into your existing albums, so it needs to see your whole library. “Limited” access hides your albums, so the app can't work. Please choose Full Access in Settings."
         case .denied, .restricted:
-            return "Meme Vault sorts your photos into your existing albums, so it needs full access to your photo library. Please allow Full Access in Settings."
+            return "Camera Collie sorts your photos into your existing albums, so it needs full access to your photo library. Please allow Full Access in Settings."
         default:
-            return "Meme Vault sorts your photos into your existing albums, so it needs full access to your photo library."
+            return "Camera Collie sorts your photos into your existing albums, so it needs full access to your photo library."
         }
     }
 
