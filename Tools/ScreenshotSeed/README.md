@@ -1,33 +1,36 @@
-# Screenshot seed
+# Camera Collie simulator photo seed
 
-Fills a simulator with 52 public-domain (CC0) photos from Wikimedia Commons for App Store screenshots:
+Use this sample library to try sorting in a Debug build of Camera Collie.
 
-- **In albums (37):** Flowers, Food, Hikes, Home Ideas, Pets, Travel.
-- **Unsorted (15):** dated after everything else, so the sort queue opens on them.
+> [!WARNING]
+> **The script erases the entire photo library on each target simulator.** Use only a fresh, disposable simulator. Verify its identifier (UDID) in Xcode’s Devices and Simulators window before running the script.
 
-Content rules for this set: food is vegan only, and there's no religious imagery.
+## Setup
 
-## Use
+You’ll need Xcode, an iOS simulator and Python 3. Run both steps from the repository root in the same shell. Camera Collie uses the `Meme Vault` project and scheme and builds as `Meme Vault.app`.
 
-1. Build the Debug app for the simulator. For example:
+1. Build the Debug app.
+
    ```sh
+   dd_dir="$(mktemp -d)" &&
    xcodebuild -project "Meme Vault.xcodeproj" -scheme "Meme Vault" -configuration Debug \
-     -destination "generic/platform=iOS Simulator" -derivedDataPath build/dd build
+     -destination "generic/platform=iOS Simulator" -derivedDataPath "$dd_dir" build
    ```
-2. Run the seed script with that app and one or more simulator UDIDs:
+
+2. After the build succeeds, paste the verified UDID between the empty quotes below.
+
    ```sh
-   Tools/ScreenshotSeed/seed_sim.sh "build/dd/Build/Products/Debug-iphonesimulator/Meme Vault.app" <udid>...
+   udid=''
+   app="$dd_dir/Build/Products/Debug-iphonesimulator/Meme Vault.app"
+   test -d "$app" && Tools/ScreenshotSeed/seed_sim.sh "$app" "${udid:?Set the disposable simulator UDID first}"
    ```
 
-The script erases the simulator's photo library first. Photos are downloaded into the git-ignored `photos/` folder on first run.
+The script downloads missing photos to the ignored `photos/` folder, resets the simulator’s photo library, installs the app and grants Photos access. The seeder imports the photos and exits. The script skips onboarding and the first sorting tip and attempts to set the status bar to 9:41.
 
-Required App Store sizes as of December 2026:
+## Verify the import
 
-- **iPhone 6.9":** 1320×2868, for example an iPhone 17 or 18 Pro Max.
-- **iPad 13":** 2064×2752, for example an iPad Pro 13-inch (M5).
+Check for `ScreenshotSeeder: done` in the output. Investigate any warning, failure or missing completion message even if the script exits successfully.
 
-## Files
+Open Camera Collie normally. Expect **15 items in Unsorted** and **37 photos across six albums** (Flowers, Food, Hikes, Home Ideas, Pets and Travel), for 52 photos total.
 
-- **`seed.json`:** each photo's file, album (`null` means unsorted), capture date and download URL. The app reads it through `ScreenshotSeeder` (DEBUG, simulator only).
-- **`download.py`:** fetches any missing photos.
-- **`CREDITS.md`:** the source and license of each photo.
+[seed.json](seed.json) lists each photo’s file, date, album (`null` for unsorted) and source URLs. See [credits](CREDITS.md) for sources and licenses. Keep additions CC0, with vegan food only and no religious imagery.
