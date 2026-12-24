@@ -1,33 +1,53 @@
 # Screenshot seed
 
-Fills a simulator with 52 public-domain (CC0) photos from Wikimedia Commons for App Store screenshots:
+The seed contains 52 [CC0 photos from Wikimedia Commons](CREDITS.md). Six albums hold 37 photos across Flowers, Food, Hikes, Home Ideas, Pets and Travel. The other 15 appear in **Unsorted**. Keep food vegan and exclude religious imagery when changing the set.
 
-- **In albums (37):** Flowers, Food, Hikes, Home Ideas, Pets, Travel.
-- **Unsorted (15):** dated after everything else, so the sort queue opens on them.
+## Capture targets
 
-Content rules for this set: food is vegan only, and there's no religious imagery.
+Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) allow 1–10 PNG or JPEG images per device size. The December 2026 overview requires a medium Dynamic Island iPhone and, for this app, a 13-inch iPad. The table also requires a large Face ID set if no large Dynamic Island set is supplied. Plan for all three rows below and recheck the slots before submission.
 
-## Use
+| Simulator example | Display | Portrait pixels |
+| --- | --- | --- |
+| iPhone 17 Pro | Dynamic Island, medium | 1206 × 2622 |
+| iPhone 17 Pro Max | Dynamic Island, large | 1320 × 2868 |
+| iPad Pro 13-inch (M5) | 13-inch iPad | 2064 × 2752 |
 
-1. Build the Debug app for the simulator. For example:
+These are example resolutions. For landscape, reverse width and height.
+
+## Prepare a disposable simulator
+
+**The script erases each target's photo library.** Use fresh, disposable simulators only. Verify each UDID in Xcode's Devices and Simulators window. Run from the repository root in the same shell.
+
+1. Build the Debug app for the simulator.
+
    ```sh
+   dd_dir="$(mktemp -d)" &&
    xcodebuild -project "Meme Vault.xcodeproj" -scheme "Meme Vault" -configuration Debug \
-     -destination "generic/platform=iOS Simulator" -derivedDataPath build/dd build
+     -destination "generic/platform=iOS Simulator" -derivedDataPath "$dd_dir" build
    ```
-2. Run the seed script with that app and one or more simulator UDIDs:
+
+2. Set `UDID` to the verified simulator identifier. The script accepts additional UDIDs as separate arguments and downloads missing files into the ignored `photos/` directory.
+
    ```sh
-   Tools/ScreenshotSeed/seed_sim.sh "build/dd/Build/Products/Debug-iphonesimulator/Meme Vault.app" <udid>...
+   Tools/ScreenshotSeed/seed_sim.sh "$dd_dir/Build/Products/Debug-iphonesimulator/Meme Vault.app" "${UDID:?Set UDID first}"
    ```
 
-The script erases the simulator's photo library first. Photos are downloaded into the git-ignored `photos/` folder on first run.
+3. Check for `ScreenshotSeeder: done` on each target. Investigate any warning, failure or missing completion before continuing. The seeder exits after import. Open Meme Vault normally and verify 15 unfiled items and six albums. The script grants Photos access and skips onboarding and the first tip.
 
-Required App Store sizes as of December 2026:
+## Shot list
 
-- **iPhone 6.9":** 1320×2868, for example an iPhone 17 or 18 Pro Max.
-- **iPad 13":** 2064×2752, for example an iPad Pro 13-inch (M5).
+Show the [app in action](https://developer.apple.com/app-store/review/guidelines/#accurate-metadata). Capture each phone size in portrait and iPad full screen in landscape. Let thumbnails and animations settle. Keep Debug menus, prompts and personal content out of frame.
+
+| Order | Both iPhones | iPad |
+| --- | --- | --- |
+| 1. Sort | In **Unsorted**, show the Labrador with the thumbnail strip and Pets visible. | In **Unsorted**, show Lake Issyk-Kul with Hikes and Travel visible. Adjust album columns to fit. |
+| 2. Batch | Tap **Bulk select** and select the two dogs and two cats. Show “4 selected”. | Tap **Bulk select** and select the two beaches and two lakes. Keep the selection count and destinations visible. |
+| 3. Result | Tap Pets to file the batch. Long-press Pets → **View Contents** to show the updated album (11 photos). | File the four in Travel, then long-press Travel → **View Contents** to show the 14-photo grid. |
+
+Check the exported pixel dimensions against the table. Review the images at thumbnail size for legible controls.
 
 ## Files
 
-- **`seed.json`:** each photo's file, album (`null` means unsorted), capture date and download URL. The app reads it through `ScreenshotSeeder` (DEBUG, simulator only).
-- **`download.py`:** fetches any missing photos.
-- **`CREDITS.md`:** the source and license of each photo.
+- `seed.json` lists the file, album (`null` for unsorted), date and URLs for each photo. The Debug-only `ScreenshotSeeder` reads it on the simulator.
+- `download.py` fetches missing photos.
+- [CREDITS.md](CREDITS.md) lists sources and licenses.
