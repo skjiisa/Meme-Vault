@@ -289,7 +289,7 @@ private struct AuthorizationGateView: View {
             VStack(spacing: 14) {
                 Text(explanation)
                 Label {
-                    Text("Your photos never leave your device. Meme Vault doesn't collect, upload, or share any of your photos or data.")
+                    Text("Sorting happens on your device. If you use iCloud Photos, Apple syncs changes across your devices.")
                 } icon: {
                     Image(systemName: "lock.fill")
                 }
@@ -314,6 +314,7 @@ private struct AuthorizationGateView: View {
             default:
                 EmptyView()
             }
+            PrivacyPolicyButton()
         }
     }
 }
