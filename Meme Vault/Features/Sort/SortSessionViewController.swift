@@ -1652,7 +1652,7 @@ final class SortSessionViewController: UIViewController {
     private func updateNavBar() {
         navigationItem.title = navTitleText
 
-        // Leading: context list, more (trash / skipped / debug).
+        // Leading: context list, more (trash / skipped / privacy / debug).
         var leading: [UIBarButtonItem] = []
         let contextsItem = UIBarButtonItem(image: UIImage(systemName: "list.bullet"), primaryAction: UIAction { [weak self] _ in self?.onShowContextList() })
         contextsItem.accessibilityLabel = "Contexts"
@@ -1665,7 +1665,10 @@ final class SortSessionViewController: UIViewController {
                                      image: UIImage(systemName: "checkmark.circle")) { [weak self] _ in self?.onShowSkipped() }
         skippedAction.attributes = skippedCount == 0 ? [.disabled] : []
 
-        var moreChildren: [UIMenuElement] = [trashAction, skippedAction]
+        let privacyAction = UIAction(title: "Privacy Policy", image: UIImage(systemName: "hand.raised")) { [weak self] _ in
+            self?.present(PrivacyPolicyView.makeViewController(), animated: true)
+        }
+        var moreChildren: [UIMenuElement] = [trashAction, skippedAction, privacyAction]
         // Debug tools (DEBUG + simulator only — the closures are nil otherwise) live
         // inline at the bottom of the More menu rather than in a separate bar button.
         var debugActions: [UIAction] = []
