@@ -16,6 +16,7 @@ struct ContextEditorView: View {
     }
 
     let mode: Mode
+    var onEditSaved: (UUID) -> Void = { _ in }
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -31,6 +32,7 @@ struct ContextEditorView: View {
     @State private var multiSelectIDs: Set<String> = []
     @State private var autoSortByCount: Bool = false
 
+    @State private var saveFailed = false
     @State private var showingSourcePicker = false
     @State private var showingAlbumPicker = false
     @State private var showingPinnedPicker = false
@@ -102,6 +104,11 @@ struct ContextEditorView: View {
                     excludeIDs: Set(albumOrder)
                 )
             }
+            .alert("Couldn’t Save Context", isPresented: $saveFailed) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("Check that your device has free storage, then try again.")
+            }
             .onAppear(perform: setup)
         }
     }
@@ -119,13 +126,19 @@ struct ContextEditorView: View {
                 .foregroundStyle(.secondary)
         }
         Section {
-            Toggle("Sort by Album Size", isOn: $autoSortByCount)
-                .onChange(of: autoSortByCount) { _, newValue in
-                    if case .edit(let ctx) = mode {
-                        ctx.autoSortAlbumsByCount = newValue
-                        try? modelContext.save()
+            if case .edit(let context) = mode {
+                Toggle("Sort by Album Size", isOn: Binding(
+                    get: { context.autoSortAlbumsByCount },
+                    set: { value in
+                        do {
+                            try modelContext.saveChanges { context.autoSortAlbumsByCount = value }
+                            onEditSaved(context.uuid)
+                        } catch {
+                            saveFailed = true
+                        }
                     }
-                }
+                ))
+            }
             Label("All albums in your library", systemImage: "rectangle.stack")
                 .foregroundStyle(.secondary)
         } header: {
@@ -377,28 +390,29 @@ struct ContextEditorView: View {
             orderedIDs = albumOrder
         }
 
-        switch mode {
-        case .create:
-            let ctx = OrgContext(
-                name: name.trimmingCharacters(in: .whitespaces),
-                sourceKind: sourceKind,
-                sourceAlbumLocalID: sourceKind == .album ? sourceAlbumLocalID : nil
-            )
-            ctx.albumLocalIDs = orderedIDs
-            ctx.pinnedAlbumLocalIDs = pinnedAlbumOrder
-            ctx.multiSelectAlbumLocalIDs = orderedIDs.filter { multiSelectIDs.contains($0) }
-            ctx.autoSortAlbumsByCount = autoSortByCount
-            modelContext.insert(ctx)
-        case .edit(let ctx):
-            ctx.name = name.trimmingCharacters(in: .whitespaces)
-            ctx.sourceKind = sourceKind
-            ctx.sourceAlbumLocalID = sourceKind == .album ? sourceAlbumLocalID : nil
-            ctx.albumLocalIDs = orderedIDs
-            ctx.pinnedAlbumLocalIDs = pinnedAlbumOrder
-            ctx.multiSelectAlbumLocalIDs = orderedIDs.filter { multiSelectIDs.contains($0) }
-            ctx.autoSortAlbumsByCount = autoSortByCount
+        do {
+            try modelContext.saveChanges {
+                let context: OrgContext
+                switch mode {
+                case .create:
+                    context = OrgContext(name: name.trimmingCharacters(in: .whitespaces))
+                    modelContext.insert(context)
+                case .edit(let existing):
+                    context = existing
+                    context.name = name.trimmingCharacters(in: .whitespaces)
+                }
+                context.sourceKind = sourceKind
+                context.sourceAlbumLocalID = sourceKind == .album ? sourceAlbumLocalID : nil
+                context.albumLocalIDs = orderedIDs
+                context.pinnedAlbumLocalIDs = pinnedAlbumOrder
+                context.multiSelectAlbumLocalIDs = orderedIDs.filter { multiSelectIDs.contains($0) }
+                context.autoSortAlbumsByCount = autoSortByCount
+            }
+            if case .edit(let context) = mode { onEditSaved(context.uuid) }
+            dismiss()
+        } catch {
+            // Keep the draft in @State so the user can retry without retyping.
+            saveFailed = true
         }
-        try? modelContext.save()
-        dismiss()
     }
 }

@@ -49,6 +49,9 @@ struct OnboardingView: View {
 
     private var controls: some View {
         VStack(spacing: 20) {
+            if page == pageCount - 1 {
+                PrivacyPolicyButton()
+            }
             PageIndicator(count: pageCount, index: page)
             Button(action: advance) {
                 Group {
@@ -125,11 +128,14 @@ private struct HowItWorksPage: View {
 
 private struct PrivacyPage: View {
     var body: some View {
-        OnboardingPageLayout(
-            symbol: "lock.fill",
-            title: "Your Photos Stay Private",
-            subtitle: "Everything happens on your device. This app never collects, uploads, or shares your photos or any data.\n\nTo sort into your albums, it needs full access to your photo library."
-        )
+        ScrollView {
+            OnboardingPageLayout(
+                symbol: "lock.fill",
+                title: "Your Photos Stay Private",
+                subtitle: "Meme Vault needs Full Access to sort photos into your existing albums.\n\nSorting happens on your device. If you use iCloud Photos, Apple syncs changes across your devices."
+            )
+        }
+        .defaultScrollAnchor(.center, for: .alignment)
     }
 }
 
