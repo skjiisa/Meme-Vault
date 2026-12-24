@@ -132,7 +132,7 @@ private struct PrivacyPage: View {
             OnboardingPageLayout(
                 symbol: "lock.fill",
                 title: "Your Photos Stay Private",
-                subtitle: "Meme Vault needs Full Access to sort photos into your existing albums.\n\nSorting happens on your device. If you use iCloud Photos, Apple syncs changes across your devices."
+                subtitle: "Camera Collie needs Full Access to sort photos into your existing albums.\n\nSorting happens on your device. If you use iCloud Photos, Apple syncs changes across your devices."
             )
         }
         .defaultScrollAnchor(.center, for: .alignment)

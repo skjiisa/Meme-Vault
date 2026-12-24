@@ -164,10 +164,10 @@ struct PhotoCollectionView: View {
             if saveFailed || !cleanupIDs.isEmpty {
                 VStack(spacing: 8) {
                     if saveFailed {
-                        Text("Meme Vault couldn’t save this change. Check device storage and try again.")
+                        Text("Camera Collie couldn’t save this change. Check device storage and try again.")
                         Button("Dismiss") { saveFailed = false }
                     } else {
-                        Text("The deletion succeeded in Photos, but Meme Vault couldn’t update Trash. Check device storage and retry to update just the list.")
+                        Text("The deletion succeeded in Photos, but Camera Collie couldn’t update Trash. Check device storage and retry to update just the list.")
                         Button("Retry Updating Trash") { finishCleanup(cleanupIDs) }
                     }
                 }
