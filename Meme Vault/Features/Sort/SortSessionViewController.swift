@@ -56,7 +56,10 @@ final class SortSessionViewController: UIViewController {
         effect.spacing = 0   // keep groups as distinct capsules (no merging)
         return UIVisualEffectView(effect: effect)
     }()
-    private let messageView = UIStackView()    // loading spinner (full-screen)
+
+    private var isCreatingAlbum = false
+    private var albumCreationError: String?
+    private var bulkItem: UIBarButtonItem?
 
     // "All sorted" celebration shown *inside* the media region, so the album
     // picker + control bar stay on screen behind/around it.
@@ -361,14 +364,6 @@ final class SortSessionViewController: UIViewController {
         albumFlightOverlay.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(albumFlightOverlay)
 
-        // Message (loading / all-sorted) overlay
-        messageView.axis = .vertical
-        messageView.alignment = .center
-        messageView.spacing = 8
-        messageView.isHidden = true
-        messageView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(messageView)
-
         // Vertical divider handle (two-pane only) — drag horizontally to rebalance
         // the photo column against the album column. Added above the content so it
         // takes touches; the flight overlays above it are non-interactive.
@@ -456,11 +451,6 @@ final class SortSessionViewController: UIViewController {
             albumFlightOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             albumFlightOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
-            messageView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            messageView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            messageView.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 32),
-            messageView.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -32),
-
             // The left-column divider: its trailing edge splits the two panes.
             leftColumnGuide.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             leftColumnWidthConstraint,
@@ -517,8 +507,8 @@ final class SortSessionViewController: UIViewController {
             NSLayoutConstraint.activate(compactConstraints)
         }
         grabberHeightConstraint.constant = regular ? 0 : 20
-        resizeGrabber.isHidden = regular
-        columnGrabber.isHidden = !regular
+        resizeGrabber.isHidden = mediaRegion.isHidden || regular
+        columnGrabber.isHidden = mediaRegion.isHidden || !regular
         // The carousel is full width in single column, so its own clip is redundant
         // (off-screen peeks are window-clipped) and would catch the hero card's rounded
         // top corners during the resize spring — let it not clip there. Two pane keeps
@@ -999,7 +989,7 @@ final class SortSessionViewController: UIViewController {
         let satisfied = vm.isSatisfied
         let progress = vm.progressText
         let departed = vm.heroDepartedID
-        let isLoading = vm.isLoading
+        let queueState = vm.queueState
         let hasCurrent = vm.currentAsset != nil
         let showExtraAlert = vm.showExtraOnlyAlert
         let writeErrorToken = vm.writeErrorToken
@@ -1015,7 +1005,7 @@ final class SortSessionViewController: UIViewController {
         }
 
         // Top-level state.
-        updateState(isLoading: isLoading, queueEmpty: queue.isEmpty, hasCurrent: hasCurrent, isBulk: isBulk)
+        updateState(queueState)
 
         // An undo-restore re-inserts an item into the queue and makes it current.
         // When it lands right before the page we're on, slide one page over to it
@@ -1099,6 +1089,7 @@ final class SortSessionViewController: UIViewController {
             multiSelectButton.tintColor = multiSelect ? (UIColor(named: "AccentColor") ?? .systemBlue) : .label
             multiSelectButton.accessibilityValue = multiSelect ? "On" : "Off"
         }
+        multiSelectButton.isEnabled = isBulk || hasCurrent || multiSelect
         zoomOutButton.isEnabled = columnCount < 5
         zoomInButton.isEnabled = columnCount > 2
 
@@ -1124,24 +1115,54 @@ final class SortSessionViewController: UIViewController {
         didInitialContent = true
     }
 
-    private func updateState(isLoading: Bool, queueEmpty: Bool, hasCurrent: Bool, isBulk: Bool) {
-        if isLoading {
-            showLoading(title: "Scanning library…")
-            setCompletion(false)
-        } else if queueEmpty && !isBulk {
-            // Keep the album picker + control bar on screen; celebrate the finish in
-            // the media region where the carousel was.
+    private func updateState(_ state: SortSessionViewModel.QueueState) {
+        bulkItem?.isEnabled = vm.isBulkMode || state == .sorting
+        var config = UIContentUnavailableConfiguration.empty()
+        switch state {
+        case .sorting, .complete:
+            contentUnavailableConfiguration = nil
             setContentHidden(false)
-            messageView.isHidden = true
-            setCompletion(true)
-        } else if hasCurrent || isBulk {
-            setContentHidden(false)
-            messageView.isHidden = true
-            setCompletion(false)
-        } else {
-            showLoading(title: nil)
-            setCompletion(false)
+            setCompletion(state == .complete)
+            return
+        case .loading:
+            config = .loading()
+            config.text = "Scanning library…"
+        case .emptySource, .unavailable:
+            config.image = UIImage(systemName: "photo.on.rectangle")
+            if state == .unavailable {
+                config.text = "Photo Unavailable"
+                config.secondaryText = "Refresh to check which photos are still available."
+            } else if context.sourceKind == .album {
+                config.text = "No Photos in Source Album"
+                config.secondaryText = "Add photos or videos to the album, or edit this context to choose another source."
+            } else {
+                config.text = "No Photos in Library"
+                config.secondaryText = "Add photos or videos in Photos, then refresh to start sorting."
+            }
+            config.button.title = "Refresh"
+            config.buttonProperties.primaryAction = UIAction { [weak self] _ in
+                Task { await self?.vm.rebuildQueue() }
+            }
+        case .noDestinations where !context.isDefault:
+            config.image = UIImage(systemName: "rectangle.stack")
+            config.text = "No Destination Albums"
+            config.secondaryText = "Choose at least one album for this context to start sorting."
+            config.button.title = "Edit Context"
+            config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.onEditContext() }
+        case .noDestinations where isCreatingAlbum:
+            config = .loading()
+            config.text = "Creating album…"
+        case .noDestinations:
+            config.image = UIImage(systemName: "rectangle.stack.badge.plus")
+            config.text = "Create Your First Album"
+            config.secondaryText = albumCreationError ?? "Create an album in Photos to start sorting your photos and videos."
+            config.button = .filled()
+            config.button.title = "Create Album"
+            config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.promptForAlbum() }
         }
+        setContentHidden(true)
+        setCompletion(false)
+        contentUnavailableConfiguration = config
     }
 
     private func setContentHidden(_ hidden: Bool) {
@@ -1153,26 +1174,6 @@ final class SortSessionViewController: UIViewController {
         // column, the vertical divider grabber in two pane.
         resizeGrabber.isHidden = hidden || isRegularLayout
         columnGrabber.isHidden = hidden || !isRegularLayout
-    }
-
-    /// Full-screen loading takeover (spinner + optional title). The all-sorted
-    /// state is handled separately by `completionView`, in-region.
-    private func showLoading(title: String?) {
-        setContentHidden(true)
-        messageView.isHidden = false
-        messageView.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        let s = UIActivityIndicatorView(style: .large)
-        s.startAnimating()
-        messageView.addArrangedSubview(s)
-        if let title {
-            let l = UILabel()
-            l.text = title
-            l.font = .preferredFont(forTextStyle: .title3).withWeight(.semibold)
-            l.adjustsFontForContentSizeCategory = true
-            l.textAlignment = .center
-            l.numberOfLines = 0
-            messageView.addArrangedSubview(l)
-        }
     }
 
     // MARK: - Completion ("All Sorted") state
@@ -1197,7 +1198,7 @@ final class SortSessionViewController: UIViewController {
         title.textAlignment = .center
 
         let subtitle = UILabel()
-        subtitle.text = "You've sorted every photo in this context."
+        subtitle.text = "No photos or videos left in this queue."
         subtitle.font = .preferredFont(forTextStyle: .subheadline)
         subtitle.textColor = .secondaryLabel
         subtitle.adjustsFontForContentSizeCategory = true
@@ -1690,6 +1691,8 @@ final class SortSessionViewController: UIViewController {
         let bulkItem = UIBarButtonItem(
             image: UIImage(systemName: vm.isBulkMode ? "square.grid.2x2.fill" : "square.grid.2x2"),
             primaryAction: UIAction { [weak self] _ in self?.toggleBulk() })
+        self.bulkItem = bulkItem
+        bulkItem.isEnabled = vm.isBulkMode || vm.queueState == .sorting
         bulkItem.tintColor = vm.isBulkMode ? (UIColor(named: "AccentColor") ?? .systemBlue) : .label
         bulkItem.accessibilityLabel = "Bulk select"
         bulkItem.accessibilityValue = vm.isBulkMode ? "On" : "Off"
@@ -1700,6 +1703,47 @@ final class SortSessionViewController: UIViewController {
     }
 
     // MARK: - Alerts
+
+    private func promptForAlbum() {
+        guard context.isDefault, vm.queueState == .noDestinations, !isCreatingAlbum else { return }
+        let alert = UIAlertController(title: "New Album", message: "This album will be created in Photos.", preferredStyle: .alert)
+        let create = UIAlertAction(title: "Create", style: .default) { [weak self, weak alert] _ in
+            guard let self, let name = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty else { return }
+            Task { await self.createAlbum(named: name) }
+        }
+        create.isEnabled = false
+        alert.addTextField { field in
+            field.placeholder = "Album name"
+            field.accessibilityLabel = "Album name"
+            field.addAction(UIAction { [weak field] _ in
+                let name = field?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                create.isEnabled = !name.isEmpty
+            }, for: .editingChanged)
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(create)
+        alert.preferredAction = create
+        present(alert, animated: true)
+    }
+
+    private func createAlbum(named name: String) async {
+        guard !isCreatingAlbum else { return }
+        isCreatingAlbum = true
+        albumCreationError = nil
+        updateState(vm.queueState)
+        defer {
+            isCreatingAlbum = false
+            updateState(vm.queueState)
+        }
+        do {
+            _ = try await AlbumService.createAlbum(named: name)
+            await vm.rebuildQueue()
+        } catch {
+            albumCreationError = "Couldn’t create the album in Photos. Please try again."
+            UIAccessibility.post(notification: .announcement, argument: albumCreationError)
+        }
+    }
 
     private func presentExtraOnlyAlert() {
         let alert = UIAlertController(

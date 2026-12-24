@@ -69,7 +69,8 @@ struct SortSessionView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if vm != nil, !hasSeenSortTip, !coachTipDismissed {
+            if !hasSeenSortTip, !coachTipDismissed, let vm,
+               vm.queueState == .sorting, !vm.isBulkMode {
                 SortCoachTip { dismissCoachTip() }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 28)

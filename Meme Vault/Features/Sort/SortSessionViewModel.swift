@@ -28,7 +28,21 @@ final class SortSessionViewModel {
     /// queue is always a subset of the pool in this order, so an undone item can
     /// be re-inserted where it originally was rather than at the scroll position.
     private var poolRank: [String: Int] = [:]
-    private(set) var isLoading: Bool = false
+    private(set) var isLoading: Bool = true
+
+    enum QueueState {
+        case loading, emptySource, noDestinations, complete, unavailable, sorting
+    }
+
+    var queueState: QueueState {
+        if isLoading { return .loading }
+        if totalAssetsInPool == 0 { return .emptySource }
+        // The evaluator considers an asset satisfied when there are no destinations.
+        // An empty queue in that case means setup is needed.
+        if albumInfos.isEmpty { return .noDestinations }
+        if queue.isEmpty { return .complete }
+        return currentAsset == nil ? .unavailable : .sorting
+    }
 
     /// Current asset (resolved from localID).
     private(set) var currentAsset: PHAsset?
@@ -401,8 +415,10 @@ final class SortSessionViewModel {
     }
 
     var progressText: String {
-        let done = max(0, totalAssetsInPool - queue.count + index)
-        return "\(done + 1) of \(totalAssetsInPool)"
+        let total = totalAssetsInPool
+        guard !albumInfos.isEmpty else { return "0 of \(total)" }
+        let position = queue.isEmpty ? total : total - queue.count + index + 1
+        return "\(min(total, max(0, position))) of \(total)"
     }
 
     // MARK: - Favorite
@@ -1007,14 +1023,17 @@ final class SortSessionViewModel {
     /// way. Synchronous so callers' post-await state changes batch into one
     /// SwiftUI update instead of splitting across a suspension point.
     func advance(removingCurrent removeCurrent: Bool) {
-        guard removeCurrent, index < queue.count else {
-            index += 1
+        guard index < queue.count else { return }
+        guard removeCurrent else {
+            index = min(index + 1, queue.count - 1)
             refreshCurrent()
             return
         }
         let removedID = queue[index]
         withAnimation(reduceMotion ? nil : .interactiveSpring(duration: 0.25)) {
             queue.remove(at: index)
+            // At the last position, fall back to the previous photo (or zero when empty).
+            index = min(index, max(0, queue.count - 1))
             refreshCurrent()
         }
         // Keep the departed page blank while its removal transition runs, so
