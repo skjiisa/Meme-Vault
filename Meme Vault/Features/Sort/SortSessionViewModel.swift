@@ -416,7 +416,7 @@ final class SortSessionViewModel {
 
     var progressText: String {
         let total = totalAssetsInPool
-        guard !albumInfos.isEmpty else { return "0 of \(total)" }
+        if queue.isEmpty && context.albumLocalIDs.isEmpty { return "0 of \(total)" }
         let position = queue.isEmpty ? total : total - queue.count + index + 1
         return "\(min(total, max(0, position))) of \(total)"
     }
