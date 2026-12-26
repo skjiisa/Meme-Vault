@@ -1,5 +1,7 @@
 # Camera Collie support
 
+Email [cameracollie@lyons.app](mailto:cameracollie@lyons.app) for help, feedback or feature requests. Please leave out private photos and album names.
+
 ## Troubleshooting
 
 - **Full Photo Access Needed** — Tap **Open Settings**, choose **Photos → Full Access**, then return to Camera Collie. Limited Access hides the albums needed for sorting.

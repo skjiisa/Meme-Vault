@@ -24,4 +24,4 @@ To remove all local settings and sorting records, delete the app from your devic
 
 ## Contact
 
-For privacy questions, contact the developer through [Camera Collie on GitHub](https://github.com/skjiisa/Meme-Vault/issues). Issues are public. Please leave out personal information and photos.
+For privacy questions, email [cameracollie@lyons.app](mailto:cameracollie@lyons.app). Please leave out personal information and photos.
