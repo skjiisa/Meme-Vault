@@ -6,4 +6,4 @@
 
 <p align="center">Sort photos into albums on iPhone and iPad. Swipe through unsorted photos and tap an album to file each one.</p>
 
-<p align="center"><a href="SUPPORT.md">Support</a> · <a href="PRIVACY.md">Privacy</a></p>
+<p align="center"><a href="SUPPORT.md">Support</a> · <a href="PRIVACY.md">Privacy</a> · <a href="LICENSE">MIT License</a></p>
